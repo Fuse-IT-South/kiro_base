@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "name": "Pre-Task Task Branch Creator",
+  "description": "Pulls the latest main branch and creates a new branch named {spec_name}_task/{number} from it, where spec_name is derived from the active spec context.",
+  "version": "1",
+  "when": {
+    "type": "preTaskExecution"
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "1. Identify the relevant spec name from the context (look at open spec files or the task being referenced). The spec name is the folder name under .kiro/specs/ (e.g. \"chatbot-enhanced-retrieval\", \"billing-chatbot\").\n2. Extract the task\n3. Run `git fetch origin main && git checkout main && git pull origin main` to get the latest main branch.\n4. Create and switch to a new branch named `{spec_name}/task/{number}` (e.g. `chatbot-enhanced-retrieval/task/3`).\n5. Confirm the branch was created and you are on it before continuing with the task."
+  },
+  "workspaceFolderName": "Alphapalooza",
+  "shortName": "task-branch-creator"
+}
