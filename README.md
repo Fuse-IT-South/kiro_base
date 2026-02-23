@@ -7,7 +7,7 @@ A comprehensive collection of steering documents and agent hooks for Kiro IDE th
 ### Option 1: Clone as Template
 ```bash
 # Clone this repository as a template for your new project
-git clone https://github.com/awsdataarchitect/kiro-best-practices.git your-project-name
+git clone https://github.com/Fuse-IT-South/kiro_base.git your-project-name
 cd your-project-name
 rm -rf .git
 git init
@@ -19,7 +19,7 @@ git commit -m "feat: initialize project with Kiro best practices"
 ```bash
 # Add only the .kiro directory to existing project
 cd your-existing-project
-mkdir -p .kiro && curl -L https://github.com/awsdataarchitect/kiro-best-practices/archive/main.tar.gz | tar -xz --strip-components=2 -C .kiro kiro-best-practices-main/.kiro
+mkdir -p .kiro && curl -L https://github.com/Fuse-IT-South/kiro_base/archive/main.tar.gz | tar -xz --strip-components=2 -C .kiro kiro-best-practices-main/.kiro
 ```
 
 ### Option 3: Manual Download
@@ -27,10 +27,10 @@ mkdir -p .kiro && curl -L https://github.com/awsdataarchitect/kiro-best-practice
 # Download and extract only .kiro directory
 cd your-project
 mkdir -p .kiro
-curl -L https://github.com/awsdataarchitect/kiro-best-practices/archive/main.tar.gz | tar -xz --strip-components=2 -C .kiro kiro-best-practices-main/.kiro
+curl -L https://github.com/Fuse-IT-South/kiro_base/archive/main.tar.gz | tar -xz --strip-components=2 -C .kiro kiro-best-practices-main/.kiro
 
 # Or use git sparse-checkout for updates
-git clone --filter=blob:none --sparse https://github.com/awsdataarchitect/kiro-best-practices.git temp-kiro
+git clone --filter=blob:none --sparse https://github.com/Fuse-IT-South/kiro_base.git temp-kiro
 cd temp-kiro
 git sparse-checkout set .kiro
 cp -r .kiro/* ../.kiro/
@@ -62,6 +62,15 @@ Automatically guide all AI interactions with established best practices:
 - **[Security Best Practices](.kiro/steering/security-best-practices.md)** - Code security, dependency management, data protection
 - **[Testing Best Practices](.kiro/steering/testing-best-practices.md)** - Minimal verbosity, output management, performance
 - **[TypeScript Best Practices](.kiro/steering/typescript-best-practices.md)** - Code style, type safety, and testing guidelines
+
+### FuseIT Hooks
+Hooks for Fuse IT workflows
+
+**_NOTE:_** For git hooks, the github repo name must be in the **[github_config](.kiro/settings/github_config.md)**.md file
+
+- **[Pre-Task Task Branch Creator](.kiro/hooks/pre-task-branch-creator.fuseit.hook)** - Creates a git branch in github for the task, this uses the kiro steering docs 
+
+- **[Post-Task Git Workflow with Q Developer Review](.kiro/hooks/post-task-git-workflow.fuseit.hook)** - Commits the task code, then creates a PR, adds a /q comment for Q to start the reviews, wait for review, fix issues, repeat until done, or max of 10 loops
 
 ### 🔄 Automatic Hooks (File Save Triggers)
 Quality checks that run automatically when you save files:

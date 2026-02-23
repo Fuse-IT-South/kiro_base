@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "name": "Post-Task Full Task Workflow with Q Developer Review",
+  "name": "Post-Task Git Workflow with Q Developer Review",
   "description": "On task completion: push branch, create PR to main, poll for Q Developer review, fix issues if found (up to 10 rounds), then merge. Next task starts in a new chat session.",
   "version": "1",
   "when": {
