@@ -47,7 +47,7 @@ kiro agent run <agent-name> "your prompt"
 
 > **Council agents** are optional — the installer asks whether to enable them. They are invoked automatically by `spec-designer` and `product-designer` when a difficult architectural decision is encountered.
 
-### 🎯 Steering Documents (`.kiro/steering/`)
+### 🎯 Steering Documents (`steering/`)
 
 Always-active guides that shape every AI interaction:
 
@@ -63,7 +63,7 @@ Always-active guides that shape every AI interaction:
 - **Testing Best Practices** — Minimal verbosity, output management, performance
 - **TypeScript Best Practices** — Code style, type safety, and testing guidelines
 
-### 🔄 Hooks (`.kiro/hooks/`)
+### 🔄 Hooks (`hooks/`)
 
 #### Fuse IT Workflow Hooks
 > **Note:** Git hooks require the GitHub repo name to be set in [`.kiro/settings/github_config.md`](.kiro/settings/github_config.md).
@@ -109,6 +109,17 @@ kiro agent list
 # Test with a quick prompt
 kiro agent run spec-designer "List the agents available to me"
 ```
+
+### Adding hooks and steering to a project
+
+The installer puts agents and steering docs into `~/.kiro` (global). To also get the hooks and steering docs active inside a specific project, copy them into the project's `.kiro/` directory:
+
+```bash
+mkdir -p /path/to/your/project/.kiro
+cp -r ~/.kiro-src/{steering,hooks,settings} /path/to/your/project/.kiro/
+```
+
+After copying, restart Kiro or reopen the project to activate the hooks.
 
 ---
 

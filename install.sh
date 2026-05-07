@@ -28,7 +28,9 @@ log_prompt()  { echo -e "${BOLD}${YELLOW}?${NC} $*"; }
 log_blank()   { echo ""; }
 
 KIRO_HOME="${HOME}/.kiro"
-REPO_URL="git@github.com:Fuse-IT-South/kiro_base.git"
+REPO_SRC="${HOME}/.kiro-src"     # where the repo is cloned (separate from ~/.kiro)
+REPO_HTTPS="https://github.com/Fuse-IT-South/kiro_base.git"
+REPO_SSH="git@github.com:Fuse-IT-South/kiro_base.git"
 ERRORS=0
 
 # ── OS Detection ──────────────────────────────────────────────────────────────
@@ -49,9 +51,16 @@ echo -e "${BOLD}${CYAN}╔══════════════════
 echo -e "${BOLD}${CYAN}║      Fuse IT Kiro Agentic Environment — Installer        ║${NC}"
 echo -e "${BOLD}${CYAN}╚══════════════════════════════════════════════════════════╝${NC}"
 echo ""
-echo -e "  Detected OS: ${BOLD}${OS}${NC}"
-echo -e "  Install path: ${BOLD}${KIRO_HOME}${NC}"
+echo -e "  Detected OS:   ${BOLD}${OS}${NC}"
+echo -e "  Config path:   ${BOLD}${KIRO_HOME}${NC}"
+echo -e "  Repo cache:    ${BOLD}${REPO_SRC}${NC}"
 echo ""
+
+if [[ "$OS" == "windows" ]]; then
+  log_warning "Windows detected. This installer is designed for macOS and Linux."
+  log_warning "On Windows, run inside Git Bash or WSL2 for best results."
+  log_blank
+fi
 
 # ── Prerequisites ─────────────────────────────────────────────────────────────
 log_section "Checking Prerequisites"
@@ -69,12 +78,12 @@ check_command() {
   fi
 }
 
-check_command "git"    "Git"     "See https://git-scm.com/downloads"
-check_command "node"   "Node.js" "Install via nvm: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash"
-check_command "jq"     "jq"      "macOS: brew install jq | Linux: apt install jq | Windows: winget install jqlang.jq"
+check_command "git"  "Git"  "See https://git-scm.com/downloads"
+check_command "curl" "curl" "macOS: brew install curl | Linux: apt install curl"
+check_command "jq"   "jq"   "macOS: brew install jq | Linux: apt install jq | Windows: winget install jqlang.jq"
 
-# Node version check
-if command -v node &>/dev/null; then
+# Node.js — required for npx-based MCP servers
+if check_command "node" "Node.js" "Install via nvm: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash"; then
   NODE_VER=$(node --version | sed 's/v//' | cut -d. -f1)
   if [[ "$NODE_VER" -lt 20 ]]; then
     log_error "Node.js 20+ required (found v${NODE_VER}). Run: nvm install 20 && nvm use 20"
@@ -86,28 +95,38 @@ fi
 
 if [[ "$ERRORS" -gt 0 ]]; then
   log_blank
-  log_error "Fix the above before continuing. Then re-run this installer."
+  log_error "Fix the ${ERRORS} issue(s) above, then re-run this installer."
   exit 1
 fi
 
 # ── Clone or Update Repository ────────────────────────────────────────────────
-log_section "Kiro Config Repository"
+log_section "Kiro Base Repository"
 
-if [[ -d "${KIRO_HOME}/.git" ]]; then
-  log_info "Repository already exists at ${KIRO_HOME} — pulling latest changes..."
-  git -C "${KIRO_HOME}" pull --ff-only && log_success "Repository updated"
+# Prefer SSH if the user has a key loaded for GitHub, otherwise use HTTPS
+if ssh -T git@github.com &>/dev/null 2>&1 || ssh -T git@github.com 2>&1 | grep -q "successfully authenticated"; then
+  REPO_URL="$REPO_SSH"
+  log_info "GitHub SSH access confirmed — using SSH clone URL."
 else
-  if [[ -d "${KIRO_HOME}" ]]; then
-    log_warning "${KIRO_HOME} exists but is not a git repo. Backing it up..."
-    mv "${KIRO_HOME}" "${KIRO_HOME}.backup.$(date +%Y%m%d%H%M%S)"
-    log_success "Backed up to ${KIRO_HOME}.backup.*"
-  fi
-  log_info "Cloning kiro_base repository to ${KIRO_HOME}..."
-  git clone "${REPO_URL}" "${KIRO_HOME}"
-  log_success "Repository cloned"
+  REPO_URL="$REPO_HTTPS"
+  log_info "No GitHub SSH key detected — using HTTPS clone URL."
 fi
 
-SCRIPT_DIR="${KIRO_HOME}"
+if [[ -d "${REPO_SRC}/.git" ]]; then
+  log_info "Repository already cached at ${REPO_SRC} — pulling latest changes..."
+  if ! git -C "${REPO_SRC}" pull --ff-only 2>&1; then
+    log_warning "Fast-forward pull failed (local changes?). Fetching and resetting to origin/main..."
+    git -C "${REPO_SRC}" fetch origin
+    git -C "${REPO_SRC}" reset --hard origin/main
+  fi
+  log_success "Repository updated"
+else
+  log_info "Cloning repository to ${REPO_SRC}..."
+  if ! git clone "${REPO_URL}" "${REPO_SRC}"; then
+    log_error "Git clone failed. Check your internet connection and try again."
+    exit 1
+  fi
+  log_success "Repository cloned"
+fi
 
 # ── MCP Runtime Selection ─────────────────────────────────────────────────────
 log_section "MCP Server Runtime Configuration"
@@ -116,44 +135,130 @@ echo -e "MCP servers power Kiro's tool integrations. They can be run in differen
 echo -e "ways depending on what you have installed."
 log_blank
 
-# Node.js runtime
-log_prompt "How should Node.js-based MCP servers be launched?"
-echo "  1) npx   — run on demand, no global install required ${BOLD}(recommended)${NC}"
-echo "  2) npm   — install globally with npm install -g"
-echo "  3) Docker — run each server in a container"
-echo "  4) Podman — run each server in a rootless container"
+# ── Runtime check helpers ──────────────────────────────────────────────────────
+
+# Check that a container runtime is installed AND its daemon is running.
+check_container_runtime() {
+  local runtime="$1"  # "docker" or "podman"
+  if ! command -v "$runtime" &>/dev/null; then
+    log_error "${runtime} is not installed."
+    case "$runtime" in
+      docker) echo "         → Install Docker Desktop: https://docs.docker.com/get-docker/" ;;
+      podman) echo "         → Install Podman: https://podman.io/getting-started/installation" ;;
+    esac
+    return 1
+  fi
+  # Check the daemon / machine is running
+  if ! "$runtime" info &>/dev/null 2>&1; then
+    log_error "${runtime} is installed but the daemon is not running."
+    case "$runtime" in
+      docker) echo "         → Start Docker Desktop, or run: sudo systemctl start docker" ;;
+      podman) echo "         → Run: podman machine start  (or: sudo systemctl start podman)" ;;
+    esac
+    return 1
+  fi
+  log_success "${runtime} found and daemon is running ($(command -v "$runtime"))"
+  return 0
+}
+
+# Check that uvx (uv) is installed.
+check_uvx() {
+  if ! command -v uvx &>/dev/null; then
+    log_error "uvx is not installed."
+    echo "         → Install uv: curl -LsSf https://astral.sh/uv/install.sh | sh"
+    echo "         → Then reload your shell: source ~/.zshrc  (or ~/.bashrc)"
+    return 1
+  fi
+  log_success "uvx found ($(command -v uvx))"
+  return 0
+}
+
+# Check that npx / npm are available (they ship with Node.js).
+check_npx() {
+  if ! command -v npx &>/dev/null; then
+    log_error "npx not found. It ships with Node.js — reinstall Node.js 20+."
+    echo "         → curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash"
+    return 1
+  fi
+  log_success "npx found ($(command -v npx))"
+  return 0
+}
+
+# ── Node.js MCP runtime ────────────────────────────────────────────────────────
+
+while true; do
+  log_prompt "How should Node.js-based MCP servers be launched?"
+  echo "  1) npx    — run on demand, no global install required ${BOLD}(recommended)${NC}"
+  echo "  2) npm    — install globally with npm install -g"
+  echo "  3) Docker — run each server in a container"
+  echo "  4) Podman — run each server in a rootless container"
+  log_blank
+  read -rp "  Enter choice [1-4, default 1]: " node_choice
+  node_choice="${node_choice:-1}"
+
+  case "$node_choice" in
+    1)
+      if check_npx; then
+        NODE_RUNNER="npx"; break
+      fi ;;
+    2)
+      if check_npx; then
+        NODE_RUNNER="npm"; break
+      fi ;;
+    3)
+      if check_container_runtime "docker"; then
+        NODE_RUNNER="docker"; break
+      fi ;;
+    4)
+      if check_container_runtime "podman"; then
+        NODE_RUNNER="podman"; break
+      fi ;;
+    *)
+      log_warning "Invalid choice — please enter 1, 2, 3, or 4." ;;
+  esac
+
+  log_blank
+  log_info "Please install the tool above and re-run, or choose a different option."
+  log_blank
+done
+
+log_success "Node.js MCP servers will use: ${BOLD}${NODE_RUNNER}${NC}"
 log_blank
-read -rp "  Enter choice [1-4, default 1]: " node_choice
-node_choice="${node_choice:-1}"
 
-case "$node_choice" in
-  1) NODE_RUNNER="npx"    ; log_success "Node.js MCP servers will use npx" ;;
-  2) NODE_RUNNER="npm"    ; log_success "Node.js MCP servers will use npm global" ;;
-  3) NODE_RUNNER="docker" ; log_success "Node.js MCP servers will use Docker" ;;
-  4) NODE_RUNNER="podman" ; log_success "Node.js MCP servers will use Podman" ;;
-  *) NODE_RUNNER="npx"    ; log_warning "Invalid choice — defaulting to npx" ;;
-esac
+# ── Python MCP runtime ────────────────────────────────────────────────────────
 
-log_blank
+while true; do
+  log_prompt "How should Python-based MCP servers be launched?"
+  echo "  1) uvx    — run with uv, no virtual env required ${BOLD}(recommended)${NC}"
+  echo "  2) Docker — run each server in a container"
+  echo "  3) Podman — run each server in a rootless container"
+  log_blank
+  read -rp "  Enter choice [1-3, default 1]: " python_choice
+  python_choice="${python_choice:-1}"
 
-# Python runtime
-log_prompt "How should Python-based MCP servers be launched?"
-echo "  1) uvx    — run with uv, no virtual env required ${BOLD}(recommended)${NC}"
-echo "  2) Docker — run each server in a container"
-echo "  3) Podman — run each server in a rootless container"
-log_blank
-read -rp "  Enter choice [1-3, default 1]: " python_choice
-python_choice="${python_choice:-1}"
+  case "$python_choice" in
+    1)
+      if check_uvx; then
+        PYTHON_RUNNER="uvx"; break
+      fi ;;
+    2)
+      if check_container_runtime "docker"; then
+        PYTHON_RUNNER="docker"; break
+      fi ;;
+    3)
+      if check_container_runtime "podman"; then
+        PYTHON_RUNNER="podman"; break
+      fi ;;
+    *)
+      log_warning "Invalid choice — please enter 1, 2, or 3." ;;
+  esac
 
-case "$python_choice" in
-  1) PYTHON_RUNNER="uvx"    ; log_success "Python MCP servers will use uvx"
-     check_command "uvx" "uvx" "curl -LsSf https://astral.sh/uv/install.sh | sh" || true ;;
-  2) PYTHON_RUNNER="docker" ; log_success "Python MCP servers will use Docker"
-     check_command "docker" "Docker" "See https://docs.docker.com/get-docker/" || true ;;
-  3) PYTHON_RUNNER="podman" ; log_success "Python MCP servers will use Podman"
-     check_command "podman" "Podman" "See https://podman.io/getting-started/installation" || true ;;
-  *) PYTHON_RUNNER="uvx"    ; log_warning "Invalid choice — defaulting to uvx" ;;
-esac
+  log_blank
+  log_info "Please install the tool above and re-run, or choose a different option."
+  log_blank
+done
+
+log_success "Python MCP servers will use: ${BOLD}${PYTHON_RUNNER}${NC}"
 
 # ── Optional Components ───────────────────────────────────────────────────────
 log_section "Optional Components"
@@ -164,7 +269,7 @@ log_blank
 
 prompt_yesno() {
   local question="$1" default="${2:-n}"
-  local prompt_str
+  local prompt_str answer
   [[ "$default" == "y" ]] && prompt_str="[Y/n]" || prompt_str="[y/N]"
   read -rp "  ${question} ${prompt_str}: " answer
   answer="${answer:-$default}"
@@ -176,47 +281,50 @@ ENABLE_AZURE=false
 ENABLE_FIGMA=false
 ENABLE_COUNCIL=false
 
-prompt_yesno "Enable AWS tooling? (aws-mcp, aws-cdk skill, terraform-aws skill)" "n" && ENABLE_AWS=true
-prompt_yesno "Enable Azure tooling? (azure-mcp, terraform-azure skill)" "n"          && ENABLE_AZURE=true
-prompt_yesno "Enable Figma integration? (figma-developer-mcp, designer agent)" "n"   && ENABLE_FIGMA=true
-prompt_yesno "Enable council agents? (councillor-a/b/c, council-master)" "y"         && ENABLE_COUNCIL=true
+# prompt_yesno exits non-zero when user says "n" — guard with || true so set -e
+# doesn't abort the script on a legitimate "no" answer.
+prompt_yesno "Enable AWS tooling? (aws-documentation MCP server)" "n"          && ENABLE_AWS=true    || true
+prompt_yesno "Enable Azure tooling? (azure-mcp)" "n"                           && ENABLE_AZURE=true  || true
+prompt_yesno "Enable Figma integration? (figma-developer-mcp)" "n"             && ENABLE_FIGMA=true  || true
+prompt_yesno "Enable council agents? (councillor-a/b/c, council-master)" "y"   && ENABLE_COUNCIL=true || true
 
 # ── API Keys ──────────────────────────────────────────────────────────────────
 log_section "API Keys & Credentials"
 
-# Exa API Key
+# Detect which shell RC file to write to
+if [[ "$SHELL" == *"zsh"* ]]; then
+  SHELL_RC="${HOME}/.zshrc"
+elif [[ "$SHELL" == *"bash"* ]]; then
+  SHELL_RC="${HOME}/.bashrc"
+else
+  SHELL_RC="${HOME}/.profile"
+fi
+
+add_env_var() {
+  local key="$1" value="$2"
+  if ! grep -q "^export ${key}=" "$SHELL_RC" 2>/dev/null; then
+    echo "export ${key}=\"${value}\"" >> "$SHELL_RC"
+    log_success "${key} added to ${SHELL_RC}"
+  else
+    log_info "${key} already in ${SHELL_RC} — skipping"
+  fi
+  export "${key}=${value}"
+}
+
+# Exa API Key (used by the research agent for web search)
 log_blank
-log_prompt "Exa API Key (for web-search and get-code-context skills)"
+log_prompt "Exa API Key (used by the research agent for web search)"
 echo "  Get a free key at https://exa.ai — leave blank to configure later."
 read -rp "  EXA_API_KEY: " exa_key
-
-if [[ -n "$exa_key" ]]; then
-  SHELL_RC="${HOME}/.zshrc"
-  [[ "$SHELL" == *"bash"* ]] && SHELL_RC="${HOME}/.bashrc"
-  if ! grep -q "EXA_API_KEY" "$SHELL_RC" 2>/dev/null; then
-    echo "export EXA_API_KEY=\"${exa_key}\"" >> "$SHELL_RC"
-    log_success "EXA_API_KEY added to ${SHELL_RC}"
-  else
-    log_info "EXA_API_KEY already in ${SHELL_RC} — skipping"
-  fi
-  export EXA_API_KEY="$exa_key"
-fi
+[[ -n "$exa_key" ]] && add_env_var "EXA_API_KEY" "$exa_key"
 
 # Figma API Token
 if [[ "$ENABLE_FIGMA" == true ]]; then
   log_blank
-  log_prompt "Figma API Token (for the designer agent)"
+  log_prompt "Figma API Token"
   echo "  Get from Figma → Account → Personal Access Tokens — leave blank to configure later."
   read -rp "  FIGMA_API_TOKEN: " figma_key
-  if [[ -n "$figma_key" ]]; then
-    SHELL_RC="${HOME}/.zshrc"
-    [[ "$SHELL" == *"bash"* ]] && SHELL_RC="${HOME}/.bashrc"
-    if ! grep -q "FIGMA_API_TOKEN" "$SHELL_RC" 2>/dev/null; then
-      echo "export FIGMA_API_TOKEN=\"${figma_key}\"" >> "$SHELL_RC"
-      log_success "FIGMA_API_TOKEN added to ${SHELL_RC}"
-    fi
-    export FIGMA_API_TOKEN="$figma_key"
-  fi
+  [[ -n "$figma_key" ]] && add_env_var "FIGMA_API_TOKEN" "$figma_key"
 fi
 
 # AWS Profile
@@ -243,136 +351,159 @@ fi
 # ── Install Environment ───────────────────────────────────────────────────────
 log_section "Installing Fuse IT Kiro Environment"
 
-# Create directories
+# Create required directories
 for dir in "${KIRO_HOME}/steering" "${KIRO_HOME}/settings" "${KIRO_HOME}/hooks" \
-           "${KIRO_HOME}/agents" "${KIRO_HOME}/audit" "${KIRO_HOME}/skills"; do
+           "${KIRO_HOME}/agents" "${KIRO_HOME}/audit"; do
   mkdir -p "$dir"
-  log_success "Directory: $dir"
 done
+log_success "Config directories ready under ${KIRO_HOME}/"
 
 INSTALL_ERRORS=0
 
-# Install steering documents
+# ── Steering Documents ────────────────────────────────────────────────────────
 log_blank; log_info "Installing steering documents..."
-MANDATORY_STEERING=("security.md" "git-conventions.md" "testing.md" "tech-stack.md")
-OPTIONAL_STEERING=("code-style.md" "api-design.md" "observability.md")
-[[ "$ENABLE_AWS" == true ]]   && OPTIONAL_STEERING+=("aws-patterns.md")
-[[ "$ENABLE_AZURE" == true ]] && OPTIONAL_STEERING+=("azure-patterns.md")
+STEERING_SRC="${REPO_SRC}/steering"
 
-for doc in "${MANDATORY_STEERING[@]}"; do
-  src="${SCRIPT_DIR}/steering/${doc}"
+# All steering docs are installed globally — they apply to every project
+STEERING_FILES=(
+  "aws-cli-best-practices.md"
+  "cdk-best-practices.md"
+  "development-standards.md"
+  "docker-best-practices.md"
+  "git-best-practices.md"
+  "mcp-best-practices.md"
+  "python-best-practices.md"
+  "react-best-practices.md"
+  "security-best-practices.md"
+  "testing-best-practices.md"
+  "typescript-best-practices.md"
+)
+
+STEERING_COUNT=0
+for doc in "${STEERING_FILES[@]}"; do
+  src="${STEERING_SRC}/${doc}"
   if [[ -f "$src" ]]; then
     cp "$src" "${KIRO_HOME}/steering/${doc}"
-    log_success "[MANDATORY] ${doc}"
+    log_success "${doc}"
+    STEERING_COUNT=$((STEERING_COUNT + 1))
   else
-    log_error "Missing: ${src}"; INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
+    log_warning "Not found (skipping): ${doc}"
   fi
 done
 
-for doc in "${OPTIONAL_STEERING[@]}"; do
-  src="${SCRIPT_DIR}/steering/${doc}"
-  [[ -f "$src" ]] && cp "$src" "${KIRO_HOME}/steering/${doc}" && log_success "[OPTIONAL]  ${doc}"
-done
-
-# Generate MCP configuration
+# ── MCP Configuration (generated inline — no python3 required) ────────────────
 log_blank; log_info "Generating MCP configuration..."
 MCP_DST="${KIRO_HOME}/settings/mcp.json"
-[[ -f "$MCP_DST" ]] && cp "$MCP_DST" "${MCP_DST}.backup.$(date +%Y%m%d%H%M%S)" && log_info "Backed up existing mcp.json"
 
-python3 "${SCRIPT_DIR}/scripts/generate-mcp.py" \
-  --node-runner "$NODE_RUNNER" \
-  --python-runner "$PYTHON_RUNNER" \
-  --enable-aws "$ENABLE_AWS" \
-  --enable-azure "$ENABLE_AZURE" \
-  --enable-figma "$ENABLE_FIGMA" \
-  --output "$MCP_DST" && log_success "mcp.json generated"
+# Back up any existing config
+if [[ -f "$MCP_DST" ]]; then
+  cp "$MCP_DST" "${MCP_DST}.backup.$(date +%Y%m%d%H%M%S)"
+  log_info "Backed up existing mcp.json"
+fi
 
-# Install hooks
-log_blank; log_info "Installing hooks..."
-MANDATORY_HOOKS=("locale.sh" "security-guard.sh" "popia-scan.sh" "audit-log.sh")
-OPTIONAL_HOOKS=("rtk-rewrite.sh" "phase-reminder.sh" "cmux-notify.sh")
-[[ "$ENABLE_AWS" == true ]] && OPTIONAL_HOOKS+=("cost-tag-check.sh")
+# Build the JSON string for each server based on chosen runners.
+# context7 — always included (resolves package docs)
+generate_server_entry() {
+  local name="$1" runner="$2" package="$3" extra_args="${4:-}"
+  local args_json
 
-for hook in "${MANDATORY_HOOKS[@]}"; do
-  src="${SCRIPT_DIR}/hooks/${hook}"
-  if [[ -f "$src" ]]; then
-    cp "$src" "${KIRO_HOME}/hooks/${hook}"
-    chmod +x "${KIRO_HOME}/hooks/${hook}"
-    log_success "[MANDATORY] ${hook}"
-  else
-    log_error "Missing: ${src}"; INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
-  fi
-done
+  case "$runner" in
+    npx)
+      args_json="[\"--yes\", \"${package}\"${extra_args}]"
+      printf '    "%s": {\n      "command": "npx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
+        "$name" "$args_json"
+      ;;
+    uvx)
+      args_json="[\"${package}\"${extra_args}]"
+      printf '    "%s": {\n      "command": "uvx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
+        "$name" "$args_json"
+      ;;
+    docker|podman)
+      printf '    "%s": {\n      "command": "%s",\n      "args": ["run", "--rm", "-i", "%s"],\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
+        "$name" "$runner" "$package"
+      ;;
+  esac
+}
 
-for hook in "${OPTIONAL_HOOKS[@]}"; do
-  src="${SCRIPT_DIR}/hooks/${hook}"
-  if [[ -f "$src" ]]; then
-    cp "$src" "${KIRO_HOME}/hooks/${hook}"
-    chmod +x "${KIRO_HOME}/hooks/${hook}"
-    log_success "[OPTIONAL]  ${hook}"
-  fi
-done
+MCP_ENTRIES=()
+MCP_ENTRIES+=("$(generate_server_entry "context7" "$PYTHON_RUNNER" "context7-mcp-server@latest")")
 
-# Install skills
-log_blank; log_info "Installing skills..."
-MANDATORY_SKILLS=("github-actions" "security-patterns" "docker-best-practices")
-[[ "$ENABLE_AWS" == true ]]   && MANDATORY_SKILLS+=("aws-cdk" "terraform-aws")
-[[ "$ENABLE_AZURE" == true ]] && MANDATORY_SKILLS+=("terraform-azure")
+if [[ "$ENABLE_AWS" == true ]]; then
+  MCP_ENTRIES+=("$(generate_server_entry "aws-docs" "$PYTHON_RUNNER" "awslabs.aws-documentation-mcp-server@latest")")
+fi
 
-for skill in "${MANDATORY_SKILLS[@]}"; do
-  src="${SCRIPT_DIR}/skills/${skill}"
-  if [[ -d "$src" ]]; then
-    cp -r "$src" "${KIRO_HOME}/skills/${skill}"
-    log_success "[MANDATORY] ${skill}"
-  else
-    log_error "Missing: ${src}"; INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
-  fi
-done
+if [[ "$ENABLE_FIGMA" == true ]]; then
+  MCP_ENTRIES+=("$(generate_server_entry "figma" "$NODE_RUNNER" "figma-developer-mcp" ", \"--stdio\"")")
+fi
 
-# Install agents
+# Join entries with commas and write the file
+{
+  echo "{"
+  echo "  \"mcpServers\": {"
+  for i in "${!MCP_ENTRIES[@]}"; do
+    if [[ $i -lt $((${#MCP_ENTRIES[@]} - 1)) ]]; then
+      echo "${MCP_ENTRIES[$i]},"
+    else
+      echo "${MCP_ENTRIES[$i]}"
+    fi
+  done
+  echo "  }"
+  echo "}"
+} > "$MCP_DST"
+
+# Validate the generated JSON
+if jq empty "$MCP_DST" 2>/dev/null; then
+  log_success "mcp.json generated and validated"
+else
+  log_error "Generated mcp.json is invalid — check ${MCP_DST}"
+  INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
+fi
+
+# ── Agents ────────────────────────────────────────────────────────────────────
 log_blank; log_info "Installing agent definitions..."
-CORE_AGENTS=("product-designer" "spec-designer" "implementer" "research"
-             "reviewer" "tester" "debugger" "explorer"
-             "simplifier" "designer" "librarian")
+AGENTS_SRC="${REPO_SRC}/agents"
+HOOKS_SRC="${REPO_SRC}/hooks"
+SETTINGS_SRC="${REPO_SRC}/settings"
+
+CORE_AGENTS=("product-designer" "spec-designer" "implementer" "research")
 [[ "$ENABLE_COUNCIL" == true ]] && CORE_AGENTS+=("councillor-a" "councillor-b" "councillor-c" "council-master")
 
 AGENT_COUNT=0
 for agent in "${CORE_AGENTS[@]}"; do
-  src="${SCRIPT_DIR}/agents/${agent}.json"
-  if [[ -f "$src" ]]; then
-    if jq empty "$src" 2>/dev/null; then
-      cp "$src" "${KIRO_HOME}/agents/${agent}.json"
-      log_success "${agent}.json"
-      AGENT_COUNT=$((AGENT_COUNT + 1))
-    else
-      log_error "Invalid JSON: ${src}"; INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
-    fi
-  else
-    log_error "Missing: ${src}"; INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
+  src="${AGENTS_SRC}/${agent}.json"
+  if [[ ! -f "$src" ]]; then
+    log_error "Missing agent file: ${src}"
+    INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
+    continue
   fi
+  if ! jq empty "$src" 2>/dev/null; then
+    log_error "Invalid JSON in: ${src}"
+    INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
+    continue
+  fi
+  cp "$src" "${KIRO_HOME}/agents/${agent}.json"
+  log_success "${agent}"
+  AGENT_COUNT=$((AGENT_COUNT + 1))
 done
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 log_section "Installation Summary"
 
-STEERING_COUNT=$(ls "${KIRO_HOME}/steering/" 2>/dev/null | wc -l | tr -d ' ')
-HOOK_COUNT=$(ls "${KIRO_HOME}/hooks/" 2>/dev/null | wc -l | tr -d ' ')
-SKILL_COUNT=$(ls "${KIRO_HOME}/skills/" 2>/dev/null | wc -l | tr -d ' ')
-
-echo -e "  ${BOLD}Agents installed:${NC}            ${AGENT_COUNT}"
-echo -e "  ${BOLD}Hooks installed:${NC}             ${HOOK_COUNT}"
-echo -e "  ${BOLD}Steering documents:${NC}          ${STEERING_COUNT}"
-echo -e "  ${BOLD}Skills installed:${NC}            ${SKILL_COUNT}"
-echo -e "  ${BOLD}Node.js MCP runner:${NC}          ${NODE_RUNNER}"
-echo -e "  ${BOLD}Python MCP runner:${NC}           ${PYTHON_RUNNER}"
-echo -e "  ${BOLD}AWS tooling:${NC}                 ${ENABLE_AWS}"
-echo -e "  ${BOLD}Azure tooling:${NC}               ${ENABLE_AZURE}"
-echo -e "  ${BOLD}Figma integration:${NC}           ${ENABLE_FIGMA}"
-echo -e "  ${BOLD}Council agents:${NC}              ${ENABLE_COUNCIL}"
+echo -e "  ${BOLD}Agents installed:${NC}       ${AGENT_COUNT}"
+echo -e "  ${BOLD}Steering documents:${NC}     ${STEERING_COUNT}"
+echo -e "  ${BOLD}MCP config written:${NC}     ${MCP_DST}"
+echo -e "  ${BOLD}Node.js MCP runner:${NC}     ${NODE_RUNNER}"
+echo -e "  ${BOLD}Python MCP runner:${NC}      ${PYTHON_RUNNER}"
+echo -e "  ${BOLD}AWS tooling:${NC}            ${ENABLE_AWS}"
+echo -e "  ${BOLD}Azure tooling:${NC}          ${ENABLE_AZURE}"
+echo -e "  ${BOLD}Figma integration:${NC}      ${ENABLE_FIGMA}"
+echo -e "  ${BOLD}Council agents:${NC}         ${ENABLE_COUNCIL}"
 log_blank
 
 if [[ "$INSTALL_ERRORS" -gt 0 ]]; then
-  log_error "${INSTALL_ERRORS} error(s) occurred. Review output above before proceeding."
+  log_error "${INSTALL_ERRORS} error(s) occurred during installation. Review the output above."
+  log_blank
+  exit 1
 else
   log_success "Installation complete."
 fi
@@ -381,18 +512,22 @@ fi
 log_section "Next Steps"
 
 echo -e "  1. Reload your shell to pick up any new environment variables:"
-echo -e "     ${BOLD}source ~/.zshrc${NC}   (or ~/.bashrc on Linux)"
+echo -e "     ${BOLD}source ${SHELL_RC}${NC}"
 log_blank
-echo -e "  2. Install Kiro:"
+echo -e "  2. Install Kiro (if you haven't already):"
 echo -e "     IDE:  Download from ${BOLD}https://kiro.dev/downloads${NC}"
 echo -e "     CLI:  ${BOLD}curl -fsSL https://kiro.dev/install.sh | sh${NC}"
 log_blank
-echo -e "  3. For AWS projects, enable aws-mcp per project:"
-echo -e "     Create ${BOLD}.kiro/settings/mcp.json${NC} in your project root"
-log_blank
-echo -e "  4. Verify the CLI installation:"
+echo -e "  3. Verify your agents are available:"
 echo -e "     ${BOLD}kiro agent list${NC}"
-echo -e "     ${BOLD}kiro agent run spec-designer \"List the agents available to me\"${NC}"
+echo -e "     ${BOLD}kiro agent run product-designer \"I want to build something\"${NC}"
+log_blank
+echo -e "  4. To add the hooks and steering to a project:"
+echo -e "     ${BOLD}mkdir -p /path/to/your/project/.kiro${NC}"
+echo -e "     ${BOLD}cp -r ${REPO_SRC}/{steering,hooks,settings} /path/to/your/project/.kiro/${NC}"
+log_blank
+echo -e "  5. For AWS projects, copy the mcp.json to your project root:"
+echo -e "     ${BOLD}cp ${KIRO_HOME}/settings/mcp.json /path/to/your/project/.kiro/settings/mcp.json${NC}"
 log_blank
 echo -e "  For the full setup guide, see the Fuse IT Kiro Environment Specification."
 log_blank
