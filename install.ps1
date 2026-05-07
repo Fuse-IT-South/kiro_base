@@ -416,6 +416,7 @@ function New-McpServer {
 $mcpServers = [ordered]@{}
 $mcpServers["context7"] = New-McpServer -Runner $PythonRunner -Package "context7-mcp-server@latest"
 if ($EnableAws)   { $mcpServers["aws-docs"] = New-McpServer -Runner $PythonRunner -Package "awslabs.aws-documentation-mcp-server@latest" }
+if ($EnableAzure) { $mcpServers["azure"]    = New-McpServer -Runner $NodeRunner   -Package "@azure/mcp@latest" -ExtraArgs @("server", "start") }
 if ($EnableFigma) { $mcpServers["figma"]    = New-McpServer -Runner $NodeRunner   -Package "figma-developer-mcp" -ExtraArgs @("--stdio") }
 
 $mcpConfig = [ordered]@{ mcpServers = $mcpServers }

@@ -459,6 +459,10 @@ if [[ "$ENABLE_AWS" == true ]]; then
   MCP_ENTRIES+=("$(generate_server_entry "aws-docs" "$PYTHON_RUNNER" "awslabs.aws-documentation-mcp-server@latest")")
 fi
 
+if [[ "$ENABLE_AZURE" == true ]]; then
+  MCP_ENTRIES+=("$(generate_server_entry "azure" "$NODE_RUNNER" "@azure/mcp@latest" ", \"server\", \"start\"")")
+fi
+
 if [[ "$ENABLE_FIGMA" == true ]]; then
   MCP_ENTRIES+=("$(generate_server_entry "figma" "$NODE_RUNNER" "figma-developer-mcp" ", \"--stdio\"")")
 fi
