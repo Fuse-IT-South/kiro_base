@@ -4,12 +4,64 @@ A production-ready configuration repository for Kiro — steering documents, hoo
 
 ---
 
-## 🚀 One-Command Install
+## 🚀 Install
 
-Copy and paste this into your terminal. The script detects your OS, checks prerequisites, clones this repo to `~/.kiro`, and walks you through an interactive setup.
+This is a private repository, so you need GitHub access before running the installer. The repo is cloned to `~/.kiro-src` — the installer then copies the relevant files into `~/.kiro` where Kiro picks them up. Your existing `~/.kiro` is never overwritten directly.
+
+---
+
+### Option 1 — GitHub CLI one-liner (easiest)
+
+No cloning needed upfront. The installer fetches and runs itself via the GitHub API.
 
 ```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fuse-IT-South/kiro_base/main/install.sh)"
+# Authenticate once if you haven't already
+gh auth login
+
+# Run the installer directly
+gh api repos/Fuse-IT-South/kiro_base/contents/install.sh \
+  -H "Accept: application/vnd.github.raw" | bash
+```
+
+---
+
+### Option 2 — Clone with GitHub CLI, then run
+
+Use this if you prefer to inspect the script before running it.
+
+```bash
+# Authenticate once if you haven't already
+gh auth login
+
+# Clone to ~/.kiro-src
+gh repo clone Fuse-IT-South/kiro_base ~/.kiro-src
+
+# Run the installer
+bash ~/.kiro-src/install.sh
+```
+
+---
+
+### Option 3 — Clone with Git over SSH, then run
+
+Use this if you have an SSH key configured for GitHub and don't use the `gh` CLI.
+
+```bash
+# Clone to ~/.kiro-src
+git clone git@github.com:Fuse-IT-South/kiro_base.git ~/.kiro-src
+
+# Run the installer
+bash ~/.kiro-src/install.sh
+```
+
+---
+
+### Updating or reconfiguring
+
+Once installed, run the installer again at any time to pull the latest changes and reconfigure:
+
+```bash
+bash ~/.kiro-src/install.sh
 ```
 
 The installer will:

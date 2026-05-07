@@ -3,11 +3,24 @@
 # Fuse IT Kiro Environment — Interactive Installer
 # =============================================================================
 # One-command setup for the complete Fuse IT Kiro agentic development
-# environment. Detects your OS, checks prerequisites, clones the config
+# environment. Detects your OS, checks prerequisites, clones the private
 # repository, and walks you through an interactive setup.
 #
-# Usage (copy and paste into your terminal):
-#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fuse-IT-South/kiro_base/main/install.sh)"
+# Prerequisites: GitHub CLI (gh) installed and authenticated, OR SSH key
+# configured for GitHub.
+#
+# Usage — pick whichever auth method you have:
+#
+#   Option A — GitHub CLI one-liner (recommended):
+#     gh api repos/Fuse-IT-South/kiro_base/contents/install.sh \
+#       -H "Accept: application/vnd.github.raw" | bash
+#
+#   Option B — SSH (clone first, then run):
+#     git clone git@github.com:Fuse-IT-South/kiro_base.git ~/.kiro-src \
+#       && bash ~/.kiro-src/install.sh
+#
+#   To update / reconfigure after initial install:
+#     bash ~/.kiro-src/install.sh
 #
 # Idempotent: safe to run again to update or reconfigure.
 # Fuse IT Platform Engineering
@@ -29,7 +42,7 @@ log_blank()   { echo ""; }
 
 KIRO_HOME="${HOME}/.kiro"
 REPO_SRC="${HOME}/.kiro-src"     # where the repo is cloned (separate from ~/.kiro)
-REPO_HTTPS="https://github.com/Fuse-IT-South/kiro_base.git"
+REPO_SLUG="Fuse-IT-South/kiro_base"
 REPO_SSH="git@github.com:Fuse-IT-South/kiro_base.git"
 ERRORS=0
 
@@ -78,9 +91,8 @@ check_command() {
   fi
 }
 
-check_command "git"  "Git"  "See https://git-scm.com/downloads"
-check_command "curl" "curl" "macOS: brew install curl | Linux: apt install curl"
-check_command "jq"   "jq"   "macOS: brew install jq | Linux: apt install jq | Windows: winget install jqlang.jq"
+check_command "git" "Git" "See https://git-scm.com/downloads"
+check_command "jq"  "jq"  "macOS: brew install jq | Linux: apt install jq | Windows: winget install jqlang.jq"
 
 # Node.js — required for npx-based MCP servers
 if check_command "node" "Node.js" "Install via nvm: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash"; then
@@ -93,6 +105,21 @@ if check_command "node" "Node.js" "Install via nvm: curl -o- https://raw.githubu
   fi
 fi
 
+# GitHub access — check gh CLI (preferred) or SSH key
+GH_METHOD=""
+if command -v gh &>/dev/null && gh auth status &>/dev/null 2>&1; then
+  GH_METHOD="gh"
+  log_success "GitHub CLI (gh) found and authenticated"
+elif ssh -T git@github.com 2>&1 | grep -q "successfully authenticated"; then
+  GH_METHOD="ssh"
+  log_success "GitHub SSH key confirmed"
+else
+  log_error "No GitHub access found. You need one of:"
+  echo "         → GitHub CLI: https://cli.github.com  then run: gh auth login"
+  echo "         → SSH key:    https://docs.github.com/en/authentication/connecting-to-github-with-ssh"
+  ERRORS=$((ERRORS + 1))
+fi
+
 if [[ "$ERRORS" -gt 0 ]]; then
   log_blank
   log_error "Fix the ${ERRORS} issue(s) above, then re-run this installer."
@@ -101,15 +128,6 @@ fi
 
 # ── Clone or Update Repository ────────────────────────────────────────────────
 log_section "Kiro Base Repository"
-
-# Prefer SSH if the user has a key loaded for GitHub, otherwise use HTTPS
-if ssh -T git@github.com &>/dev/null 2>&1 || ssh -T git@github.com 2>&1 | grep -q "successfully authenticated"; then
-  REPO_URL="$REPO_SSH"
-  log_info "GitHub SSH access confirmed — using SSH clone URL."
-else
-  REPO_URL="$REPO_HTTPS"
-  log_info "No GitHub SSH key detected — using HTTPS clone URL."
-fi
 
 if [[ -d "${REPO_SRC}/.git" ]]; then
   log_info "Repository already cached at ${REPO_SRC} — pulling latest changes..."
@@ -121,9 +139,16 @@ if [[ -d "${REPO_SRC}/.git" ]]; then
   log_success "Repository updated"
 else
   log_info "Cloning repository to ${REPO_SRC}..."
-  if ! git clone "${REPO_URL}" "${REPO_SRC}"; then
-    log_error "Git clone failed. Check your internet connection and try again."
-    exit 1
+  if [[ "$GH_METHOD" == "gh" ]]; then
+    if ! gh repo clone "${REPO_SLUG}" "${REPO_SRC}" -- --depth=1; then
+      log_error "gh repo clone failed. Run 'gh auth status' to check your credentials."
+      exit 1
+    fi
+  else
+    if ! git clone "${REPO_SSH}" "${REPO_SRC}"; then
+      log_error "git clone failed. Check your SSH key is added to GitHub."
+      exit 1
+    fi
   fi
   log_success "Repository cloned"
 fi
