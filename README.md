@@ -1,230 +1,203 @@
-# Kiro Best Practices Boilerplate
+# Fuse IT Kiro Base
 
-A comprehensive collection of steering documents and agent hooks for Kiro IDE that enforces development best practices, automates quality checks, and streamlines workflows.
+A production-ready configuration repository for Kiro — steering documents, hooks, and AI agents that enforce Fuse IT's development standards and power the agentic development workflow.
 
-## 🚀 Quick Start
+---
 
-### Option 1: Clone as Template
+## 🚀 One-Command Install
+
+Copy and paste this into your terminal. The script detects your OS, checks prerequisites, clones this repo to `~/.kiro`, and walks you through an interactive setup.
+
 ```bash
-# Clone this repository as a template for your new project
-git clone https://github.com/Fuse-IT-South/kiro_base.git your-project-name
-cd your-project-name
-rm -rf .git
-git init
-git add .
-git commit -m "feat: initialize project with Kiro best practices"
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fuse-IT-South/kiro_base/main/install.sh)"
 ```
 
-### Option 2: Add to Existing Project (Recommended)
+The installer will:
+- Check that Git, Node.js ≥ 20, and `jq` are installed
+- Ask how you want to run Node.js MCP servers (npx / npm / Docker / Podman)
+- Ask how you want to run Python MCP servers (uvx / Docker / Podman)
+- Ask which optional components to enable (AWS, Azure, Figma, council agents)
+- Prompt for API keys (Exa, Figma) and store them in your shell profile
+- Install steering documents, hooks, skills, and agent definitions to `~/.kiro/`
+
+Idempotent — safe to re-run to update or reconfigure.
+
+---
+
+## 📦 What's Included
+
+### 🤖 AI Agents (`agents/`)
+
+Custom Kiro CLI agents installed to `~/.kiro/agents/`. Use them with:
+
 ```bash
-# Add only the .kiro directory to existing project
-cd your-existing-project
-mkdir -p .kiro && curl -L https://github.com/Fuse-IT-South/kiro_base/archive/main.tar.gz | tar -xz --strip-components=2 -C .kiro kiro-best-practices-main/.kiro
+kiro agent run <agent-name> "your prompt"
 ```
 
-### Option 3: Manual Download
-```bash
-# Download and extract only .kiro directory
-cd your-project
-mkdir -p .kiro
-curl -L https://github.com/Fuse-IT-South/kiro_base/archive/main.tar.gz | tar -xz --strip-components=2 -C .kiro kiro-best-practices-main/.kiro
+| Agent | Purpose |
+|---|---|
+| `product-designer` | Discovery → spec → implementation pipeline. Primary entry point for new features. |
+| `spec-designer` | Software architect. Produces comprehensive design specs in `.workbench/`. |
+| `implementer` | Executes implementation tasks from a spec, following `.workbench/` design docs. |
+| `research` | Deep research on technologies, libraries, and patterns. |
+| `councillor-a` | Architectural / security perspective (Opus). Council participant. |
+| `councillor-b` | Pragmatist / developer experience perspective (Sonnet). Council participant. |
+| `councillor-c` | Devil's advocate / failure modes perspective (Opus). Council participant. |
+| `council-master` | Orchestrates the three councillors for high-stakes decisions, saves consensus to `.plan/`. |
 
-# Or use git sparse-checkout for updates
-git clone --filter=blob:none --sparse https://github.com/Fuse-IT-South/kiro_base.git temp-kiro
-cd temp-kiro
-git sparse-checkout set .kiro
-cp -r .kiro/* ../.kiro/
-cd .. && rm -rf temp-kiro
+> **Council agents** are optional — the installer asks whether to enable them. They are invoked automatically by `spec-designer` and `product-designer` when a difficult architectural decision is encountered.
+
+### 🎯 Steering Documents (`.kiro/steering/`)
+
+Always-active guides that shape every AI interaction:
+
+- **AWS CLI Best Practices** — `--no-cli-pager` and AWS integration patterns
+- **CDK Best Practices** — Project structure, testing, and deployment patterns
+- **Development Standards** — Dependency management, code quality, documentation
+- **Docker Best Practices** — Container security and optimisation
+- **Git Best Practices** — Conventional commits, branching, and security
+- **MCP Best Practices** — MCP server configuration and usage
+- **Python Best Practices** — Code style, virtual environments, and testing
+- **React Best Practices** — Component patterns, hooks, and accessibility
+- **Security Best Practices** — Code security, dependency management, data protection
+- **Testing Best Practices** — Minimal verbosity, output management, performance
+- **TypeScript Best Practices** — Code style, type safety, and testing guidelines
+
+### 🔄 Hooks (`.kiro/hooks/`)
+
+#### Fuse IT Workflow Hooks
+> **Note:** Git hooks require the GitHub repo name to be set in [`.kiro/settings/github_config.md`](.kiro/settings/github_config.md).
+
+- **Pre-Task Branch Creator** — Creates a GitHub branch for each task before work begins
+- **Post-Task Git Workflow with Q Developer Review** — Commits code, raises a PR, triggers Amazon Q review, iterates on feedback (up to 10 loops), then merges
+
+#### Automatic Hooks (file-save triggers)
+- **Auto Test on Save** — Runs tests with minimal verbosity when code changes
+- **Lint and Format on Save** — Auto-formats and lints following project standards
+- **Security Scan on Dependencies** — Audits when package files change
+- **CDK Synth on Change** — Validates CDK code and runs synthesis
+- **Validate Docker on Change** — Checks Dockerfiles for best practices and security
+- **MCP Config Validation** — Validates MCP server configurations
+- **Environment File Validation** — Checks `.env` files for security issues
+- **API Schema Validation** — Validates OpenAPI/GraphQL schemas and generates types
+
+#### Manual Hooks (button triggers)
+- **Commit Message Helper** — Creates conventional commit messages
+- **README Spell Check** — Fixes spelling and grammar in documentation
+- **MCP Server Test** — Tests all configured MCP servers
+- **Dependency Update Check** — Finds outdated packages and security issues
+- **Code Coverage Check** — Analyses test coverage gaps
+- **Performance Analysis** — Identifies optimisation opportunities
+
+#### Optional Hooks (disabled by default)
+- **Accessibility Audit** — Checks React components for accessibility issues
+- **Update Documentation** — Updates docs when code changes
+- **Translation Update** — Syncs translation files
+
+---
+
+## ⚠️ After Installation
+
+- **Steering documents** become active immediately — no restart needed
+- **Hooks** require restarting Kiro or reopening the project to activate
+- **Agents** are available immediately via `kiro agent run <name>`
+
+```bash
+# Verify agents are installed
+kiro agent list
+
+# Test with a quick prompt
+kiro agent run spec-designer "List the agents available to me"
 ```
 
-## ⚠️ Important: Activation Requirements
-
-After installation:
-
-- **🎯 Steering Documents**: Automatically refresh and become active immediately - no restart needed
-- **🔄 Hooks**: Require **restarting Kiro** or **reopening the project** to become active
-
-💡 **Tip**: After installation, restart Kiro to ensure all hooks are properly loaded and functional.
-
-## 📋 What's Included
-
-### 🎯 Steering Documents (Always Active)
-Automatically guide all AI interactions with established best practices:
-
-- **[AWS CLI Best Practices](.kiro/steering/aws-cli-best-practices.md)** - `--no-cli-pager` and AWS integration patterns
-- **[CDK Best Practices](.kiro/steering/cdk-best-practices.md)** - Project structure, testing, and deployment patterns
-- **[Development Standards](.kiro/steering/development-standards.md)** - Dependency management, code quality, documentation
-- **[Docker Best Practices](.kiro/steering/docker-best-practices.md)** - Container security and optimization
-- **[Git Best Practices](.kiro/steering/git-best-practices.md)** - Conventional commits, branching, and security
-- **[MCP Best Practices](.kiro/steering/mcp-best-practices.md)** - Model Context Protocol server configuration and usage
-- **[Python Best Practices](.kiro/steering/python-best-practices.md)** - Code style, virtual environments, and testing
-- **[React Best Practices](.kiro/steering/react-best-practices.md)** - Component patterns, hooks, and accessibility
-- **[Security Best Practices](.kiro/steering/security-best-practices.md)** - Code security, dependency management, data protection
-- **[Testing Best Practices](.kiro/steering/testing-best-practices.md)** - Minimal verbosity, output management, performance
-- **[TypeScript Best Practices](.kiro/steering/typescript-best-practices.md)** - Code style, type safety, and testing guidelines
-
-### FuseIT Hooks
-Hooks for Fuse IT workflows
-
-**_NOTE:_** For git hooks, the github repo name must be in the **[github_config](.kiro/settings/github_config.md)**.md file
-
-- **[Pre-Task Task Branch Creator](.kiro/hooks/pre-task-branch-creator.fuseit.hook)** - Creates a git branch in github for the task, this uses the kiro steering docs 
-
-- **[Post-Task Git Workflow with Q Developer Review](.kiro/hooks/post-task-git-workflow.fuseit.hook)** - Commits the task code, then creates a PR, adds a /q comment for Q to start the reviews, wait for review, fix issues, repeat until done, or max of 10 loops
-
-### 🔄 Automatic Hooks (File Save Triggers)
-Quality checks that run automatically when you save files:
-
-- **[Auto Test on Save](.kiro/hooks/auto-test-on-save.kiro.hook)** - Runs tests with minimal verbosity when code changes
-- **[Lint and Format on Save](.kiro/hooks/lint-and-format-on-save.kiro.hook)** - Auto-formats and lints code following project standards
-- **[Security Scan on Dependencies](.kiro/hooks/security-scan-on-dependency-change.kiro.hook)** - Audits when package files change
-- **[CDK Synth on Change](.kiro/hooks/cdk-synth-on-change.kiro.hook)** - Validates CDK code and runs synthesis
-- **[Validate Docker on Change](.kiro/hooks/validate-docker-on-change.kiro.hook)** - Checks Docker files for best practices and security
-- **[MCP Config Validation](.kiro/hooks/mcp-config-validation.kiro.hook)** - Validates MCP server configurations
-- **[Environment File Validation](.kiro/hooks/env-file-validation.kiro.hook)** - Checks .env files for security issues
-- **[API Schema Validation](.kiro/hooks/api-schema-validation.kiro.hook)** - Validates OpenAPI/GraphQL schemas and generates types
-
-### 🔘 Manual Hooks (Button Triggers)
-On-demand tools available in the Kiro Agent Hooks panel:
-
-- **[Commit Message Helper](.kiro/hooks/commit-message-helper.kiro.hook)** - Creates conventional commit messages
-- **[README Spell Check](.kiro/hooks/readme-spell-check.kiro.hook)** - Fixes spelling and grammar in documentation
-- **[MCP Server Test](.kiro/hooks/mcp-server-test.kiro.hook)** - Tests all configured MCP servers
-- **[Dependency Update Check](.kiro/hooks/dependency-update-check.kiro.hook)** - Finds outdated packages and security issues
-- **[Code Coverage Check](.kiro/hooks/code-coverage-check.kiro.hook)** - Analyzes test coverage gaps
-- **[Performance Analysis](.kiro/hooks/performance-analysis.kiro.hook)** - Identifies optimization opportunities
-
-### 🎛️ Optional Hooks (Disabled by Default)
-Performance-sensitive hooks you can enable as needed:
-
-- **[Accessibility Audit](.kiro/hooks/accessibility-audit.kiro.hook)** - Checks React components for accessibility issues
-- **[Update Documentation](.kiro/hooks/update-documentation.kiro.hook)** - Updates docs when code changes
-- **[Translation Update](.kiro/hooks/translation-update.kiro.hook)** - Syncs translation files
+---
 
 ## ⚙️ Configuration
 
 ### Enabling/Disabling Hooks
-Edit any `.kiro.hook` file and change the `enabled` field:
+
+Edit any `.kiro.hook` file and toggle the `enabled` field:
+
 ```json
 {
-  "enabled": true,  // Change to false to disable
-  "name": "Hook Name",
-  // ... rest of configuration
+  "enabled": false,
+  "name": "Hook Name"
 }
 ```
 
-### Customizing File Patterns
-Modify the `patterns` array in hook files to match your project structure:
+### Customising File Patterns
+
+Modify the `patterns` array in hook files:
+
 ```json
 {
   "when": {
     "type": "fileEdited",
-    "patterns": [
-      "src/**/*.ts",     // Your source files
-      "lib/**/*.js",     // Your library files
-      "**/*.custom"      // Your custom extensions
-    ]
+    "patterns": ["src/**/*.ts", "lib/**/*.js"]
   }
 }
 ```
 
 ### Adding Project-Specific Steering
-Create additional steering documents in `.kiro/steering/`:
+
+Create additional documents in `.kiro/steering/`:
+
 ```markdown
 ---
 title: Your Team Standards
 inclusion: always
 ---
 
-# Your Team-Specific Guidelines
-- Team-specific coding standards
-- Project-specific patterns
-- Custom workflows
+# Team-Specific Guidelines
 ```
 
-## 🛠️ Technology Support
+### Per-Project MCP Servers
 
-This boilerplate includes best practices for:
+For project-specific MCP servers (e.g. AWS), create `.kiro/settings/mcp.json` in the project root.
+
+---
+
+## 🛠️ Technology Support
 
 - **Languages**: TypeScript, JavaScript, Python
 - **Frameworks**: React, CDK, Docker
 - **Tools**: Git, npm/yarn, pytest, ESLint, Prettier
-- **Cloud**: AWS (CLI, CDK, services)
+- **Cloud**: AWS (CLI, CDK, services), Azure (optional)
 - **APIs**: OpenAPI/Swagger, GraphQL
 - **Testing**: Jest, pytest, coverage analysis
-- **Documentation**: Markdown, JSDoc, docstrings
 
-## 📚 MCP Integration
+---
 
-Includes best practices for Model Context Protocol servers:
+## 🔒 Security & Compliance
 
-- **Context7** - For dependency compatibility checking
-- **AWS Knowledge** - For current AWS documentation and best practices
-- **AWS API** - For programmatic AWS interactions
-- Proper configuration patterns and testing workflows
-
-## 🔒 Security Features
-
-Built-in security practices:
+Built-in practices aligned with ISO 27001 and POPIA:
 
 - Dependency vulnerability scanning
 - Environment file validation (no secrets in code)
 - Docker security best practices
 - AWS security patterns
+- POPIA data scan hook
+- Audit logging hook
 - MCP server security configurations
-
-## 🎨 Customization Guide
-
-### For Your Team
-1. **Review all steering documents** - Modify for your team's standards
-2. **Adjust hook sensitivity** - Enable/disable based on your workflow
-3. **Update file patterns** - Match your project structure
-4. **Add team-specific hooks** - Create custom automation for your needs
-
-### For Your Project Type
-- **Web Applications**: Enable accessibility audit, focus on React patterns
-- **Infrastructure**: Enable CDK hooks, focus on AWS patterns
-- **Libraries**: Enable documentation updates, focus on API patterns
-- **Microservices**: Enable Docker validation, focus on testing patterns
-
-## 📖 Documentation
-
-- [Steering Documents](.kiro/steering/) - Individual best practice guides
-- [Hook Configurations](.kiro/hooks/) - All available automation hooks
-
-## 🤝 Contributing
-
-### Adding New Best Practices
-1. Create steering document in `.kiro/steering/`
-2. Add corresponding hook in `.kiro/hooks/`
-3. Update documentation
-4. Test with sample project
-
-### Sharing Improvements
-1. Fork this repository
-2. Add your improvements
-3. Submit pull request with description
-4. Include examples of usage
-
-## 📄 License
-
-MIT License - Feel free to use this in your projects and modify as needed.
-
-## 🙋‍♂️ Support
-
-- **Issues**: Report bugs or request features via GitHub issues
-- **Discussions**: Share your customizations and ask questions
-- **Wiki**: Community-contributed examples and patterns
 
 ---
 
-## 🎯 Quick Verification
+## 🤝 Contributing
 
-After setup, verify everything works:
+1. Create a branch: `git checkout -b feat/your-improvement`
+2. Make your changes
+3. Update relevant steering docs or agent prompts
+4. Submit a pull request with a description of what changed and why
 
-1. **Check Steering**: AI responses should reference best practices
-2. **Test Hooks**: Save a TypeScript file to trigger auto-test hook
-3. **Manual Hooks**: Look for buttons in Kiro Agent Hooks panel
-4. **MCP Integration**: Test MCP servers if configured
+---
 
-**Happy coding with consistent, high-quality development practices!** 🚀
+## 📄 License
+
+MIT License — feel free to use and modify for your own projects.
+
+---
+
+## 🙋 Support
+
+- **Issues**: Report bugs or request features via GitHub Issues
+- **Discussions**: Share customisations and ask questions
