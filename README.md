@@ -6,9 +6,11 @@ A production-ready configuration repository for Kiro — steering documents, hoo
 
 ## 🚀 Install
 
-This is a private repository, so you need GitHub access before running the installer. The repo is cloned to `~/.kiro-src` — the installer then copies the relevant files into `~/.kiro` where Kiro picks them up. Your existing `~/.kiro` is never overwritten directly.
+This is a private repository, so you need GitHub access before running the installer. The repo is cloned to `~/.kiro-src` (or `$HOME\.kiro-src` on Windows) — the installer then copies the relevant files into `~/.kiro` where Kiro picks them up. Your existing `~/.kiro` is never overwritten directly.
 
 ---
+
+## macOS / Linux
 
 ### Option 1 — GitHub CLI one-liner (easiest)
 
@@ -22,8 +24,6 @@ gh auth login
 gh api repos/Fuse-IT-South/kiro_base/contents/install.sh \
   -H "Accept: application/vnd.github.raw" | bash
 ```
-
----
 
 ### Option 2 — Clone with GitHub CLI, then run
 
@@ -40,29 +40,84 @@ gh repo clone Fuse-IT-South/kiro_base ~/.kiro-src
 bash ~/.kiro-src/install.sh
 ```
 
----
+### Option 3 — Clone with Git, then run
 
-### Option 3 — Clone with Git over SSH, then run
-
-Use this if you have an SSH key configured for GitHub and don't use the `gh` CLI.
+Use whichever URL matches how you authenticate with GitHub (HTTPS, SSH, or a personal access token).
 
 ```bash
-# Clone to ~/.kiro-src
+# HTTPS (works if gh is authenticated, or with a personal access token)
+git clone https://github.com/Fuse-IT-South/kiro_base.git ~/.kiro-src
+
+# SSH
 git clone git@github.com:Fuse-IT-South/kiro_base.git ~/.kiro-src
 
-# Run the installer
+# Then run the installer
 bash ~/.kiro-src/install.sh
 ```
-
----
 
 ### Updating or reconfiguring
 
-Once installed, run the installer again at any time to pull the latest changes and reconfigure:
-
 ```bash
 bash ~/.kiro-src/install.sh
 ```
+
+---
+
+## Windows (PowerShell)
+
+The Windows installer is `install.ps1` and works the same way as the bash version. Run PowerShell as your normal user — no administrator privileges required.
+
+### Option 1 — GitHub CLI one-liner (easiest)
+
+```powershell
+# Authenticate once if you haven't already
+gh auth login
+
+# Fetch the script and run it
+$tmp = "$env:TEMP\kiro-install.ps1"
+gh api repos/Fuse-IT-South/kiro_base/contents/install.ps1 `
+  -H "Accept: application/vnd.github.raw" | Out-File $tmp -Encoding utf8
+& $tmp
+```
+
+### Option 2 — Clone with GitHub CLI, then run
+
+```powershell
+# Authenticate once if you haven't already
+gh auth login
+
+# Clone to $HOME\.kiro-src
+gh repo clone Fuse-IT-South/kiro_base "$HOME\.kiro-src"
+
+# Run the installer
+& "$HOME\.kiro-src\install.ps1"
+```
+
+### Option 3 — Clone with Git, then run
+
+Use whichever URL matches how you authenticate with GitHub.
+
+```powershell
+# HTTPS (works if gh is authenticated, or with a personal access token)
+git clone https://github.com/Fuse-IT-South/kiro_base.git "$HOME\.kiro-src"
+
+# SSH
+git clone git@github.com:Fuse-IT-South/kiro_base.git "$HOME\.kiro-src"
+
+# Then run the installer
+& "$HOME\.kiro-src\install.ps1"
+```
+
+### Updating or reconfiguring
+
+```powershell
+& "$HOME\.kiro-src\install.ps1"
+```
+
+> **Note:** If you see a script execution policy error, run:
+> `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned`
+
+---
 
 The installer will:
 - Check that Git, Node.js ≥ 20, and `jq` are installed

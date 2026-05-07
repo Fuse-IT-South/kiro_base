@@ -105,18 +105,22 @@ if check_command "node" "Node.js" "Install via nvm: curl -o- https://raw.githubu
   fi
 fi
 
-# GitHub access — check gh CLI (preferred) or SSH key
+# GitHub access — gh CLI is preferred; any working git remote auth will do
 GH_METHOD=""
 if command -v gh &>/dev/null && gh auth status &>/dev/null 2>&1; then
   GH_METHOD="gh"
   log_success "GitHub CLI (gh) found and authenticated"
+elif git ls-remote "https://github.com/${REPO_SLUG}.git" HEAD &>/dev/null 2>&1; then
+  GH_METHOD="https"
+  log_success "GitHub HTTPS access confirmed (credential helper or token)"
 elif ssh -T git@github.com 2>&1 | grep -q "successfully authenticated"; then
   GH_METHOD="ssh"
   log_success "GitHub SSH key confirmed"
 else
   log_error "No GitHub access found. You need one of:"
-  echo "         → GitHub CLI: https://cli.github.com  then run: gh auth login"
-  echo "         → SSH key:    https://docs.github.com/en/authentication/connecting-to-github-with-ssh"
+  echo "         → GitHub CLI:  https://cli.github.com  then run: gh auth login"
+  echo "         → HTTPS token: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens"
+  echo "         → SSH key:     https://docs.github.com/en/authentication/connecting-to-github-with-ssh"
   ERRORS=$((ERRORS + 1))
 fi
 
@@ -144,9 +148,14 @@ else
       log_error "gh repo clone failed. Run 'gh auth status' to check your credentials."
       exit 1
     fi
+  elif [[ "$GH_METHOD" == "https" ]]; then
+    if ! git clone "https://github.com/${REPO_SLUG}.git" "${REPO_SRC}"; then
+      log_error "git clone (HTTPS) failed. Check your credentials and try again."
+      exit 1
+    fi
   else
     if ! git clone "${REPO_SSH}" "${REPO_SRC}"; then
-      log_error "git clone failed. Check your SSH key is added to GitHub."
+      log_error "git clone (SSH) failed. Check your SSH key is added to GitHub."
       exit 1
     fi
   fi
