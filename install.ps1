@@ -194,6 +194,15 @@ if (Test-Path "$RepoSrc\.git") {
     Write-Ok "Repository cloned"
 }
 
+# Re-exec from the freshly cloned/updated copy so we always run the latest
+# version of this script. KIRO_INSTALL_REEXEC guards against infinite loops.
+if ($env:KIRO_INSTALL_REEXEC -ne "1") {
+    $env:KIRO_INSTALL_REEXEC = "1"
+    Write-Info "Re-executing from latest version at $RepoSrc\install.ps1..."
+    & powershell -ExecutionPolicy Bypass -File "$RepoSrc\install.ps1"
+    exit $LASTEXITCODE
+}
+
 # ── Runtime check helpers ──────────────────────────────────────────────────────
 function Test-ContainerRuntime {
     param([string]$Runtime)

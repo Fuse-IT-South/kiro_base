@@ -188,6 +188,14 @@ else
   log_success "Repository cloned"
 fi
 
+# Re-exec from the freshly cloned/updated copy so we always run the latest
+# version of this script. KIRO_INSTALL_REEXEC guards against infinite loops.
+if [[ "${KIRO_INSTALL_REEXEC:-}" != "1" ]]; then
+  export KIRO_INSTALL_REEXEC=1
+  log_info "Re-executing from latest version at ${REPO_SRC}/install.sh..."
+  exec bash "${REPO_SRC}/install.sh"
+fi
+
 # ── MCP Runtime Selection ─────────────────────────────────────────────────────
 log_section "MCP Server Runtime Configuration"
 
