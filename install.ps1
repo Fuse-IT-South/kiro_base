@@ -94,15 +94,44 @@ Write-Section "Checking Prerequisites"
 
 Test-Command "git" "Git" "See https://git-scm.com/downloads" | Out-Null
 
-# Node.js
-if (Test-Command "node" "Node.js" "Install via: winget install OpenJS.NodeJS.LTS") {
-    $nodever = (node --version) -replace "v", "" -split "\." | Select-Object -First 1
-    if ([int]$nodever -lt 20) {
-        Write-Err "Node.js 20+ required (found v$nodever). Run: winget upgrade OpenJS.NodeJS.LTS"
-        $Errors++
+# ── Available MCP runtimes (informational — not required) ─────────────────────
+Write-Blank
+Write-Info "Scanning available MCP runtimes..."
+
+function Scan-Runtime {
+    param([string]$Cmd, [string]$Label)
+    if (Get-Command $Cmd -ErrorAction SilentlyContinue) {
+        Write-Ok "$Label available"
     } else {
-        Write-Ok "Node.js v$nodever meets requirement (>=20)"
+        Write-Warn "$Label not found -- you can install it later or choose a different runtime"
     }
+}
+
+Scan-Runtime "npx" "npx (Node.js MCP servers)"
+Scan-Runtime "uvx" "uvx (Python MCP servers)"
+
+# Docker — check binary and daemon
+if (Get-Command "docker" -ErrorAction SilentlyContinue) {
+    $dockerInfo = & docker info 2>&1
+    if ($LASTEXITCODE -eq 0) {
+        Write-Ok "Docker available (daemon running)"
+    } else {
+        Write-Warn "Docker installed but daemon is not running -- start Docker Desktop"
+    }
+} else {
+    Write-Warn "Docker not found -- install from https://docs.docker.com/desktop/windows/"
+}
+
+# Podman — check binary and daemon
+if (Get-Command "podman" -ErrorAction SilentlyContinue) {
+    $podmanInfo = & podman info 2>&1
+    if ($LASTEXITCODE -eq 0) {
+        Write-Ok "Podman available (daemon running)"
+    } else {
+        Write-Warn "Podman installed but daemon is not running -- run: podman machine start"
+    }
+} else {
+    Write-Warn "Podman not found -- install from https://podman-desktop.io/"
 }
 
 # GitHub access — gh CLI preferred, then HTTPS credential helper, then SSH

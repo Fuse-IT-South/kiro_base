@@ -92,17 +92,43 @@ check_command() {
 }
 
 check_command "git" "Git" "See https://git-scm.com/downloads"
-check_command "jq"  "jq"  "macOS: brew install jq | Linux: apt install jq | Windows: winget install jqlang.jq"
 
-# Node.js — required for npx-based MCP servers
-if check_command "node" "Node.js" "Install via nvm: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash"; then
-  NODE_VER=$(node --version | sed 's/v//' | cut -d. -f1)
-  if [[ "$NODE_VER" -lt 20 ]]; then
-    log_error "Node.js 20+ required (found v${NODE_VER}). Run: nvm install 20 && nvm use 20"
-    ERRORS=$((ERRORS + 1))
+# ── Available MCP runtimes (informational — not required) ─────────────────────
+log_blank
+log_info "Scanning available MCP runtimes..."
+
+scan_runtime() {
+  local cmd="$1" label="$2"
+  if command -v "$cmd" &>/dev/null; then
+    log_success "${label} available"
   else
-    log_success "Node.js v${NODE_VER} meets requirement (>=20)"
+    log_warning "${label} not found — you can still install it later or choose a different runtime"
   fi
+}
+
+scan_runtime "npx"    "npx (Node.js MCP servers)"
+scan_runtime "uvx"    "uvx (Python MCP servers)"
+
+# Docker — check binary and daemon
+if command -v docker &>/dev/null; then
+  if docker info &>/dev/null 2>&1; then
+    log_success "Docker available (daemon running)"
+  else
+    log_warning "Docker installed but daemon is not running"
+  fi
+else
+  log_warning "Docker not found — install from https://docs.docker.com/get-docker/"
+fi
+
+# Podman — check binary and daemon
+if command -v podman &>/dev/null; then
+  if podman info &>/dev/null 2>&1; then
+    log_success "Podman available (daemon running)"
+  else
+    log_warning "Podman installed but daemon is not running"
+  fi
+else
+  log_warning "Podman not found — install from https://podman.io/getting-started/installation"
 fi
 
 # GitHub access — gh CLI is preferred; any working git remote auth will do
@@ -222,7 +248,7 @@ check_npx() {
 
 while true; do
   log_prompt "How should Node.js-based MCP servers be launched?"
-  echo "  1) npx    — run on demand, no global install required ${BOLD}(recommended)${NC}"
+  echo -e "  1) npx    — run on demand, no global install required ${BOLD}(recommended)${NC}"
   echo "  2) npm    — install globally with npm install -g"
   echo "  3) Docker — run each server in a container"
   echo "  4) Podman — run each server in a rootless container"
@@ -263,7 +289,7 @@ log_blank
 
 while true; do
   log_prompt "How should Python-based MCP servers be launched?"
-  echo "  1) uvx    — run with uv, no virtual env required ${BOLD}(recommended)${NC}"
+  echo -e "  1) uvx    — run with uv, no virtual env required ${BOLD}(recommended)${NC}"
   echo "  2) Docker — run each server in a container"
   echo "  3) Podman — run each server in a rootless container"
   log_blank
@@ -307,7 +333,7 @@ prompt_yesno() {
   [[ "$default" == "y" ]] && prompt_str="[Y/n]" || prompt_str="[y/N]"
   read -rp "  ${question} ${prompt_str}: " answer
   answer="${answer:-$default}"
-  [[ "${answer,,}" == "y" ]]
+  [[ "$(echo "$answer" | tr '[:upper:]' '[:lower:]')" == "y" ]]
 }
 
 ENABLE_AWS=false
@@ -504,11 +530,6 @@ for agent in "${CORE_AGENTS[@]}"; do
   src="${AGENTS_SRC}/${agent}.json"
   if [[ ! -f "$src" ]]; then
     log_error "Missing agent file: ${src}"
-    INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
-    continue
-  fi
-  if ! jq empty "$src" 2>/dev/null; then
-    log_error "Invalid JSON in: ${src}"
     INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
     continue
   fi
