@@ -421,7 +421,9 @@ if ($EnableFigma) { $mcpServers["figma"]    = New-McpServer -Runner $NodeRunner 
 
 $mcpConfig = [ordered]@{ mcpServers = $mcpServers }
 $mcpJson   = $mcpConfig | ConvertTo-Json -Depth 6
-$mcpJson | Out-File $McpDst -Encoding utf8 -NoNewline
+# Use WriteAllText with explicit no-BOM UTF-8 — Out-File -Encoding utf8 adds a BOM
+# in PowerShell 5.1 which breaks JSON parsers ("expected value at line 1 column 1")
+[System.IO.File]::WriteAllText($McpDst, $mcpJson, [System.Text.UTF8Encoding]::new($false))
 
 # Validate by re-parsing
 try {
