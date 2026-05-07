@@ -318,22 +318,14 @@ if ($EnableFigma) {
 
 if ($EnableAws) {
     Write-Blank
-    Write-Host "? AWS Configuration" -ForegroundColor Yellow
+    Write-Host "? AWS CLI" -ForegroundColor Yellow
     if (Get-Command "aws" -ErrorAction SilentlyContinue) {
-        $awsCheck = & aws sts get-caller-identity --profile fuseit 2>&1
-        if ($LASTEXITCODE -eq 0) {
-            Write-Ok "AWS 'fuseit' profile already configured"
-        } else {
-            Write-Info "AWS CLI found but 'fuseit' profile not configured."
-            $awsConfigure = Read-Host "  Configure now? [y/N]"
-            if ($awsConfigure.ToLower() -eq "y") {
-                & aws configure --profile fuseit
-            } else {
-                Write-Warn "Run 'aws configure --profile fuseit' before using AWS-based agents."
-            }
-        }
+        Write-Ok "AWS CLI found"
+        Write-Info "SSO profiles are configured per project. Log in when needed with:"
+        Write-Host "         aws sso login --profile <your-profile>"
     } else {
-        Write-Warn "AWS CLI not installed. Install from https://aws.amazon.com/cli/ then run 'aws configure --profile fuseit'."
+        Write-Warn "AWS CLI not installed. Install with: winget install Amazon.AWSCLI"
+        Write-Info "Once installed, configure SSO profiles with: aws configure sso"
     }
 }
 

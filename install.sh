@@ -361,24 +361,17 @@ if [[ "$ENABLE_FIGMA" == true ]]; then
   [[ -n "$figma_key" ]] && add_env_var "FIGMA_API_TOKEN" "$figma_key"
 fi
 
-# AWS Profile
+# AWS CLI
 if [[ "$ENABLE_AWS" == true ]]; then
   log_blank
-  log_prompt "AWS Configuration"
+  log_prompt "AWS CLI"
   if command -v aws &>/dev/null; then
-    if aws sts get-caller-identity --profile fuseit &>/dev/null 2>&1; then
-      log_success "AWS 'fuseit' profile already configured"
-    else
-      log_info "AWS CLI found but 'fuseit' profile not configured."
-      read -rp "  Configure now? [y/N]: " aws_configure
-      if [[ "${aws_configure,,}" == "y" ]]; then
-        aws configure --profile fuseit
-      else
-        log_warning "Run 'aws configure --profile fuseit' before using AWS-based agents."
-      fi
-    fi
+    log_success "AWS CLI found ($(command -v aws))"
+    log_info "SSO profiles are configured per project. Log in when needed with:"
+    echo "         aws sso login --profile <your-profile>"
   else
-    log_warning "AWS CLI not installed. Install from https://aws.amazon.com/cli/ then run 'aws configure --profile fuseit'."
+    log_warning "AWS CLI not installed. Install from https://aws.amazon.com/cli/"
+    log_info "Once installed, configure SSO profiles with: aws configure sso"
   fi
 fi
 
