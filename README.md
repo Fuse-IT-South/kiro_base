@@ -123,7 +123,7 @@ The installer will:
 - Check that Git, Node.js ≥ 20, and `jq` are installed
 - Ask how you want to run Node.js MCP servers (npx / npm / Docker / Podman)
 - Ask how you want to run Python MCP servers (uvx / Docker / Podman)
-- Ask which optional components to enable (AWS, Azure, Figma, council agents)
+- Ask which optional components to enable (AWS, Azure, Figma)
 - Prompt for API keys (Exa, Figma) and store them in your shell profile
 - Install steering documents, hooks, skills, and agent definitions to `~/.kiro/`
 
@@ -152,7 +152,7 @@ kiro agent run <agent-name> "your prompt"
 | `councillor-c` | Devil's advocate / failure modes perspective (Opus). Council participant. |
 | `council-master` | Orchestrates the three councillors for high-stakes decisions, saves consensus to `.plan/`. |
 
-> **Council agents** are optional — the installer asks whether to enable them. They are invoked automatically by `spec-designer` and `product-designer` when a difficult architectural decision is encountered.
+> **Council agents** are installed by default alongside the core agents. They are invoked automatically by `spec-designer` and `product-designer` when a difficult architectural decision is encountered.
 
 ### 🎯 Steering Documents (`steering/`)
 

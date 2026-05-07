@@ -319,7 +319,7 @@ function Read-YesNo {
 $EnableAws    = Read-YesNo "Enable AWS tooling? (aws-documentation MCP server)" "n"
 $EnableAzure  = Read-YesNo "Enable Azure tooling? (azure-mcp)" "n"
 $EnableFigma  = Read-YesNo "Enable Figma integration? (figma-developer-mcp)" "n"
-$EnableCouncil = Read-YesNo "Enable council agents? (councillor-a/b/c, council-master)" "y"
+$EnableCouncil = $true  # Council agents are always installed
 
 # ── API Keys ──────────────────────────────────────────────────────────────────
 Write-Section "API Keys & Credentials"
@@ -410,8 +410,15 @@ if (Test-Path $McpDst) {
 }
 
 function New-McpServer {
-    param([string]$Runner, [string]$Package, [string[]]$ExtraArgs = @())
-    switch ($Runner) {
+    # DockerImage is only used when Runner is docker or podman.
+    # If DockerImage is empty and Runner is docker/podman, falls back to npx.
+    param([string]$Runner, [string]$Package, [string[]]$ExtraArgs = @(), [string]$DockerImage = "")
+    $effectiveRunner = $Runner
+    if ($Runner -in "docker","podman" -and $DockerImage -eq "") {
+        Write-Warn "$Package: no Docker image available, falling back to npx"
+        $effectiveRunner = "npx"
+    }
+    switch ($effectiveRunner) {
         "npx" {
             return @{
                 command     = "npx"
@@ -432,8 +439,8 @@ function New-McpServer {
         }
         { $_ -in "docker","podman" } {
             return @{
-                command     = $Runner
-                args        = @("run", "--rm", "-i", $Package)
+                command     = $effectiveRunner
+                args        = @("run", "--rm", "-i", $DockerImage)
                 env         = @{ FASTMCP_LOG_LEVEL = "ERROR" }
                 disabled    = $false
                 autoApprove = @()
@@ -443,9 +450,9 @@ function New-McpServer {
 }
 
 $mcpServers = [ordered]@{}
-$mcpServers["context7"] = New-McpServer -Runner $PythonRunner -Package "context7-mcp-server@latest"
-if ($EnableAws)   { $mcpServers["aws-docs"] = New-McpServer -Runner $PythonRunner -Package "awslabs.aws-documentation-mcp-server@latest" }
-if ($EnableAzure) { $mcpServers["azure"]    = New-McpServer -Runner $NodeRunner   -Package "@azure/mcp@latest" -ExtraArgs @("server", "start") }
+$mcpServers["context7"] = New-McpServer -Runner $NodeRunner -Package "@upstash/context7-mcp" -DockerImage "mcp/context7"
+if ($EnableAws)   { $mcpServers["aws-docs"] = New-McpServer -Runner $NodeRunner   -Package "@aws/aws-documentation-mcp-server" -DockerImage "mcp/aws-documentation" }
+if ($EnableAzure) { $mcpServers["azure"]    = New-McpServer -Runner $NodeRunner   -Package "@azure/mcp@latest" -ExtraArgs @("server", "start") -DockerImage "mcr.microsoft.com/azure-sdk/azure-mcp" }
 if ($EnableFigma) { $mcpServers["figma"]    = New-McpServer -Runner $NodeRunner   -Package "figma-developer-mcp" -ExtraArgs @("--stdio") }
 
 $mcpConfig = [ordered]@{ mcpServers = $mcpServers }
@@ -467,10 +474,7 @@ try {
 Write-Blank
 Write-Info "Installing agent definitions..."
 $AgentsSrc  = "$RepoSrc\agents"
-$CoreAgents = @("product-designer", "spec-designer", "implementer", "research")
-if ($EnableCouncil) {
-    $CoreAgents += @("councillor-a", "councillor-b", "councillor-c", "council-master")
-}
+$CoreAgents = @("product-designer", "spec-designer", "implementer", "research", "councillor-a", "councillor-b", "councillor-c", "council-master")
 
 $AgentCount = 0
 foreach ($agent in $CoreAgents) {
@@ -501,7 +505,6 @@ Write-Host "  Python MCP runner:    $PythonRunner"
 Write-Host "  AWS tooling:          $EnableAws"
 Write-Host "  Azure tooling:        $EnableAzure"
 Write-Host "  Figma integration:    $EnableFigma"
-Write-Host "  Council agents:       $EnableCouncil"
 Write-Blank
 
 if ($InstallErrors -gt 0) {

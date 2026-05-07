@@ -346,7 +346,7 @@ ENABLE_COUNCIL=false
 prompt_yesno "Enable AWS tooling? (aws-documentation MCP server)" "n"          && ENABLE_AWS=true    || true
 prompt_yesno "Enable Azure tooling? (azure-mcp)" "n"                           && ENABLE_AZURE=true  || true
 prompt_yesno "Enable Figma integration? (figma-developer-mcp)" "n"             && ENABLE_FIGMA=true  || true
-prompt_yesno "Enable council agents? (councillor-a/b/c, council-master)" "y"   && ENABLE_COUNCIL=true || true
+ENABLE_COUNCIL=true  # Council agents are always installed
 
 # ── API Keys ──────────────────────────────────────────────────────────────────
 log_section "API Keys & Credentials"
@@ -457,10 +457,19 @@ fi
 # Build the JSON string for each server based on chosen runners.
 # context7 — always included (resolves package docs)
 generate_server_entry() {
-  local name="$1" runner="$2" package="$3" extra_args="${4:-}"
-  local args_json
+  # Usage: generate_server_entry <name> <runner> <package> [extra_args] [docker_image]
+  # docker_image is only used when runner is docker or podman.
+  # If docker_image is empty and runner is docker/podman, falls back to npx.
+  local name="$1" runner="$2" package="$3" extra_args="${4:-}" docker_image="${5:-}"
+  local args_json effective_runner="$runner"
 
-  case "$runner" in
+  # Fall back to npx if no Docker image is available for this server
+  if [[ "$runner" == "docker" || "$runner" == "podman" ]] && [[ -z "$docker_image" ]]; then
+    log_warning "${name}: no Docker image available, falling back to npx"
+    effective_runner="npx"
+  fi
+
+  case "$effective_runner" in
     npx)
       args_json="[\"--yes\", \"${package}\"${extra_args}]"
       printf '    "%s": {\n      "command": "npx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
@@ -473,20 +482,20 @@ generate_server_entry() {
       ;;
     docker|podman)
       printf '    "%s": {\n      "command": "%s",\n      "args": ["run", "--rm", "-i", "%s"],\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
-        "$name" "$runner" "$package"
+        "$name" "$effective_runner" "$docker_image"
       ;;
   esac
 }
 
 MCP_ENTRIES=()
-MCP_ENTRIES+=("$(generate_server_entry "context7" "$PYTHON_RUNNER" "context7-mcp-server@latest")")
+MCP_ENTRIES+=("$(generate_server_entry "context7" "$NODE_RUNNER" "@upstash/context7-mcp" "" "mcp/context7")")
 
 if [[ "$ENABLE_AWS" == true ]]; then
-  MCP_ENTRIES+=("$(generate_server_entry "aws-docs" "$PYTHON_RUNNER" "awslabs.aws-documentation-mcp-server@latest")")
+  MCP_ENTRIES+=("$(generate_server_entry "aws-docs" "$NODE_RUNNER" "@aws/aws-documentation-mcp-server" "" "mcp/aws-documentation")")
 fi
 
 if [[ "$ENABLE_AZURE" == true ]]; then
-  MCP_ENTRIES+=("$(generate_server_entry "azure" "$NODE_RUNNER" "@azure/mcp@latest" ", \"server\", \"start\"")")
+  MCP_ENTRIES+=("$(generate_server_entry "azure" "$NODE_RUNNER" "@azure/mcp@latest" ", \"server\", \"start\"" "mcr.microsoft.com/azure-sdk/azure-mcp")")
 fi
 
 if [[ "$ENABLE_FIGMA" == true ]]; then
@@ -522,8 +531,7 @@ AGENTS_SRC="${REPO_SRC}/agents"
 HOOKS_SRC="${REPO_SRC}/hooks"
 SETTINGS_SRC="${REPO_SRC}/settings"
 
-CORE_AGENTS=("product-designer" "spec-designer" "implementer" "research")
-[[ "$ENABLE_COUNCIL" == true ]] && CORE_AGENTS+=("councillor-a" "councillor-b" "councillor-c" "council-master")
+CORE_AGENTS=("product-designer" "spec-designer" "implementer" "research" "councillor-a" "councillor-b" "councillor-c" "council-master")
 
 AGENT_COUNT=0
 for agent in "${CORE_AGENTS[@]}"; do
@@ -549,7 +557,6 @@ echo -e "  ${BOLD}Python MCP runner:${NC}      ${PYTHON_RUNNER}"
 echo -e "  ${BOLD}AWS tooling:${NC}            ${ENABLE_AWS}"
 echo -e "  ${BOLD}Azure tooling:${NC}          ${ENABLE_AZURE}"
 echo -e "  ${BOLD}Figma integration:${NC}      ${ENABLE_FIGMA}"
-echo -e "  ${BOLD}Council agents:${NC}         ${ENABLE_COUNCIL}"
 log_blank
 
 if [[ "$INSTALL_ERRORS" -gt 0 ]]; then
