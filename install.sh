@@ -425,6 +425,15 @@ if [[ "$ENABLE_FIGMA" == true ]]; then
   [[ -n "$figma_key" ]] && add_env_var "FIGMA_API_TOKEN" "$figma_key"
 fi
 
+# Council model selection (Councillor B — the pragmatist dissenter — can be swapped to a different model)
+log_blank
+log_prompt "Councillor B model (the independent pragmatist councillor)"
+echo "  Default is claude-sonnet-4-6. Options: claude-sonnet-4-6, claude-opus-4-6, claude-haiku-4-5-20251001"
+echo "  Leave blank to use the default."
+read -rp "  COUNCILLOR_B_MODEL [claude-sonnet-4-6]: " councillor_b_model_input
+COUNCILLOR_B_MODEL="${councillor_b_model_input:-claude-sonnet-4-6}"
+log_info "Councillor B will use model: ${COUNCILLOR_B_MODEL}"
+
 # AWS CLI
 if [[ "$ENABLE_AWS" == true ]]; then
   log_blank
@@ -444,7 +453,7 @@ log_section "Installing Fuse IT Kiro Environment"
 
 # Create required directories
 for dir in "${KIRO_HOME}/steering" "${KIRO_HOME}/settings" "${KIRO_HOME}/hooks" \
-           "${KIRO_HOME}/agents" "${KIRO_HOME}/audit"; do
+           "${KIRO_HOME}/agents" "${KIRO_HOME}/audit" "${KIRO_HOME}/skills"; do
   mkdir -p "$dir"
 done
 log_success "Config directories ready under ${KIRO_HOME}/"
@@ -494,6 +503,20 @@ fi
 
 # Build the JSON string for each server based on chosen runners.
 # context7 — always included (resolves package docs)
+generate_remote_entry() {
+  # Usage: generate_remote_entry <name> <url> [api_key_env_var]
+  # Produces a remote (HTTP/SSE) MCP server entry.
+  # If api_key_env_var is provided and the variable is set, injects it as a header.
+  local name="$1" url="$2" key_var="${3:-}"
+  if [[ -n "$key_var" && -n "${!key_var:-}" ]]; then
+    printf '    "%s": {\n      "type": "remote",\n      "url": "%s",\n      "headers": { "x-api-key": "%s" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
+      "$name" "$url" "${!key_var}"
+  else
+    printf '    "%s": {\n      "type": "remote",\n      "url": "%s",\n      "disabled": false,\n      "autoApprove": []\n    }' \
+      "$name" "$url"
+  fi
+}
+
 generate_server_entry() {
   # Usage: generate_server_entry <name> <runner> <package> [extra_args] [docker_image]
   # docker_image is only used when runner is docker or podman.
@@ -539,6 +562,18 @@ fi
 if [[ "$ENABLE_FIGMA" == true ]]; then
   MCP_ENTRIES+=("$(generate_server_entry "figma" "$NODE_RUNNER" "figma-developer-mcp" ", \"--stdio\"")")
 fi
+
+# Remote MCP servers — no local install required
+# Exa: web search and code context (requires EXA_API_KEY)
+if [[ -n "${EXA_API_KEY:-}" ]]; then
+  MCP_ENTRIES+=("$(generate_remote_entry "exa" "https://mcp.exa.ai/mcp" "EXA_API_KEY")")
+  log_success "Exa remote MCP enabled"
+else
+  log_warning "Exa MCP skipped — EXA_API_KEY not set"
+fi
+
+# github-grep: GitHub code search (no auth required)
+MCP_ENTRIES+=("$(generate_remote_entry "github-grep" "https://mcp.grep.app")")
 
 # Join entries with commas and write the file
 {
@@ -605,7 +640,9 @@ generate_agent "product-designer" '{
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md",
-    "file://.workbench/**/*.md"
+    "file://.workbench/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -621,7 +658,9 @@ generate_agent "spec-designer" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -639,7 +678,9 @@ generate_agent "implementer" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -655,7 +696,9 @@ generate_agent "research" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -671,25 +714,31 @@ generate_agent "councillor-a" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
-generate_agent "councillor-b" '{
-  "name": "councillor-b",
-  "description": "Council Advisor B — independent pragmatist perspective on developer experience, ecosystem health, cost, and incremental delivery.",
-  "welcomeMessage": "Provide the architectural or technical decision you want assessed, along with relevant context.",
-  "model": "claude-sonnet-4-6",
-  "tools": ["fs_read","grep","glob"],
-  "allowedTools": ["fs_read","grep","glob"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": false,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "councillor-b" "$(jq -n \
+  --arg model "${COUNCILLOR_B_MODEL}" \
+  '{
+    "name": "councillor-b",
+    "description": "Council Advisor B — independent pragmatist perspective on developer experience, ecosystem health, cost, and incremental delivery.",
+    "welcomeMessage": "Provide the architectural or technical decision you want assessed, along with relevant context.",
+    "model": $model,
+    "tools": ["fs_read","grep","glob"],
+    "allowedTools": ["fs_read","grep","glob"],
+    "hooks": {},
+    "mcpServers": {},
+    "useLegacyMcpJson": false,
+    "resources": [
+      "file://~/.kiro/steering/**/*.md",
+      "file://.kiro/steering/**/*.md",
+      "skill://~/.kiro/skills/*/SKILL.md",
+      "skill://.kiro/skills/*/SKILL.md"
+    ]
+  }')" && AGENT_COUNT=$((AGENT_COUNT + 1))
 
 generate_agent "councillor-c" '{
   "name": "councillor-c",
@@ -703,7 +752,9 @@ generate_agent "councillor-c" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -719,7 +770,9 @@ generate_agent "council-master" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -738,7 +791,9 @@ generate_agent "code-supervisor" '{
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md",
-    "file://.workbench/**/*.md"
+    "file://.workbench/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -754,7 +809,9 @@ generate_agent "explorer" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -770,7 +827,9 @@ generate_agent "planner" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -788,7 +847,9 @@ generate_agent "developer" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -804,7 +865,9 @@ generate_agent "reviewer" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -827,7 +890,9 @@ generate_agent "simplifier" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -843,7 +908,9 @@ generate_agent "tester" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -859,7 +926,9 @@ generate_agent "debugger" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -875,7 +944,9 @@ generate_agent "librarian" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
@@ -891,14 +962,35 @@ generate_agent "researcher" '{
   "useLegacyMcpJson": false,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
+
+# ── Skills ────────────────────────────────────────────────────────────────────
+log_blank; log_info "Installing skills..."
+SKILLS_SRC="${REPO_SRC}/skills"
+SKILL_COUNT=0
+
+if [[ -d "$SKILLS_SRC" ]]; then
+  for skill_dir in "${SKILLS_SRC}"/*/; do
+    skill_name="$(basename "$skill_dir")"
+    dest="${KIRO_HOME}/skills/${skill_name}"
+    mkdir -p "$dest"
+    cp -r "${skill_dir}." "$dest/"
+    log_success "Skill installed: ${skill_name}"
+    SKILL_COUNT=$((SKILL_COUNT + 1))
+  done
+else
+  log_warning "No skills directory found at ${SKILLS_SRC} — skipping"
+fi
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 log_section "Installation Summary"
 
 echo -e "  ${BOLD}Agents installed:${NC}       ${AGENT_COUNT}"
+echo -e "  ${BOLD}Skills installed:${NC}       ${SKILL_COUNT}"
 echo -e "  ${BOLD}Steering documents:${NC}     ${STEERING_COUNT}"
 echo -e "  ${BOLD}MCP config written:${NC}     ${MCP_DST}"
 echo -e "  ${BOLD}Node.js MCP runner:${NC}     ${NODE_RUNNER}"

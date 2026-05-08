@@ -1,6 +1,6 @@
 # Fuse IT Kiro Base
 
-A production-ready configuration repository for Kiro — steering documents, hooks, and AI agents that enforce Fuse IT's development standards and power the agentic development workflow.
+A production-ready configuration repository for Kiro — steering documents, hooks, skills, and AI agents that enforce Fuse IT's development standards and power the agentic development workflow.
 
 ---
 
@@ -27,31 +27,21 @@ gh api repos/Fuse-IT-South/kiro_base/contents/install.sh \
 
 ### Option 2 — Clone with GitHub CLI, then run
 
-Use this if you prefer to inspect the script before running it.
-
 ```bash
-# Authenticate once if you haven't already
 gh auth login
-
-# Clone to ~/.kiro-src
 gh repo clone Fuse-IT-South/kiro_base ~/.kiro-src
-
-# Run the installer
 bash ~/.kiro-src/install.sh
 ```
 
 ### Option 3 — Clone with Git, then run
 
-Use whichever URL matches how you authenticate with GitHub (HTTPS, SSH, or a personal access token).
-
 ```bash
-# HTTPS (works if gh is authenticated, or with a personal access token)
+# HTTPS
 git clone https://github.com/Fuse-IT-South/kiro_base.git ~/.kiro-src
 
 # SSH
 git clone git@github.com:Fuse-IT-South/kiro_base.git ~/.kiro-src
 
-# Then run the installer
 bash ~/.kiro-src/install.sh
 ```
 
@@ -65,15 +55,10 @@ bash ~/.kiro-src/install.sh
 
 ## Windows (PowerShell)
 
-The Windows installer is `install.ps1` and works the same way as the bash version. Run PowerShell as your normal user — no administrator privileges required.
-
 ### Option 1 — GitHub CLI one-liner (easiest)
 
 ```powershell
-# Authenticate once if you haven't already
 gh auth login
-
-# Fetch the script and run it
 $tmp = "$env:TEMP\kiro-install.ps1"
 gh api repos/Fuse-IT-South/kiro_base/contents/install.ps1 `
   -H "Accept: application/vnd.github.raw" | Out-File $tmp -Encoding utf8
@@ -83,28 +68,15 @@ gh api repos/Fuse-IT-South/kiro_base/contents/install.ps1 `
 ### Option 2 — Clone with GitHub CLI, then run
 
 ```powershell
-# Authenticate once if you haven't already
 gh auth login
-
-# Clone to $HOME\.kiro-src
 gh repo clone Fuse-IT-South/kiro_base "$HOME\.kiro-src"
-
-# Run the installer
 & "$HOME\.kiro-src\install.ps1"
 ```
 
 ### Option 3 — Clone with Git, then run
 
-Use whichever URL matches how you authenticate with GitHub.
-
 ```powershell
-# HTTPS (works if gh is authenticated, or with a personal access token)
 git clone https://github.com/Fuse-IT-South/kiro_base.git "$HOME\.kiro-src"
-
-# SSH
-git clone git@github.com:Fuse-IT-South/kiro_base.git "$HOME\.kiro-src"
-
-# Then run the installer
 & "$HOME\.kiro-src\install.ps1"
 ```
 
@@ -120,41 +92,81 @@ git clone git@github.com:Fuse-IT-South/kiro_base.git "$HOME\.kiro-src"
 ---
 
 The installer will:
-- Check that Git, Node.js ≥ 20, and `jq` are installed
+- Check that Git, Node.js >= 20, and `jq` are installed (offering to install `jq` if missing)
 - Ask how you want to run Node.js MCP servers (npx / npm / Docker / Podman)
 - Ask how you want to run Python MCP servers (uvx / Docker / Podman)
 - Ask which optional components to enable (AWS, Azure, Figma)
+- Let you choose the model for Councillor B (the pragmatist dissenter)
 - Prompt for API keys (Exa, Figma) and store them in your shell profile
 - Install steering documents, hooks, skills, and agent definitions to `~/.kiro/`
+- Enable Exa and github-grep as remote MCP servers (no local runtime required)
 
 Idempotent — safe to re-run to update or reconfigure.
 
 ---
 
-## 📦 What's Included
+## What's Included
 
-### 🤖 AI Agents (`agents/`)
+### AI Agents (`agents/`)
 
-Custom Kiro CLI agents installed to `~/.kiro/agents/`. Use them with:
+18 specialist agents installed to `~/.kiro/agents/`. Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running the installer is all you need to update an agent.
 
-```bash
-kiro agent run <agent-name> "your prompt"
-```
+Agents operate across two pipelines:
 
-| Agent | Purpose |
-|---|---|
-| `product-designer` | Discovery → spec → implementation pipeline. Primary entry point for new features. |
-| `spec-designer` | Software architect. Produces comprehensive design specs in `.workbench/`. |
-| `implementer` | Executes implementation tasks from a spec, following `.workbench/` design docs. |
-| `research` | Deep research on technologies, libraries, and patterns. |
-| `councillor-a` | Architectural / security perspective (Opus). Council participant. |
-| `councillor-b` | Pragmatist / developer experience perspective (Sonnet). Council participant. |
-| `councillor-c` | Devil's advocate / failure modes perspective (Opus). Council participant. |
-| `council-master` | Orchestrates the three councillors for high-stakes decisions, saves consensus to `.plan/`. |
+#### Design Pipeline
 
-> **Council agents** are installed by default alongside the core agents. They are invoked automatically by `spec-designer` and `product-designer` when a difficult architectural decision is encountered.
+| Agent | Model | Purpose |
+|---|---|---|
+| `product-designer` | Sonnet | Primary entry point. Runs discovery, delegates to spec-designer, then implementer. |
+| `spec-designer` | Sonnet | Software architect. Produces design docs and specs in `.workbench/<task>/`. Calls the council for hard decisions. |
+| `implementer` | Sonnet | Executes implementation tasks from a completed spec. |
 
-### 🎯 Steering Documents (`steering/`)
+#### Implementation Pipeline
+
+| Agent | Model | Purpose |
+|---|---|---|
+| `code-supervisor` | Sonnet | Orchestrates the implementation pipeline. Dispatches agents in dependency waves and monitors progress via `.workbench/<task>/`. |
+| `explorer` | Sonnet | Deep codebase analysis. Reads, greps, and maps the repository. Writes `exploration-brief.md`. |
+| `planner` | Sonnet | Translates exploration output into a concrete, phased implementation plan. |
+| `developer` | Sonnet | Writes and edits code. Runs on a git-status hook so it always knows branch state. |
+| `simplifier` | Sonnet | Reduces complexity after implementation. Uses Git MCP to compare against the baseline. |
+| `tester` | Sonnet | Writes and runs tests. Validates coverage against the plan. |
+| `reviewer` | Sonnet | Final code review against Fuse IT standards before the task is closed. |
+| `debugger` | Sonnet | Root cause analysis and targeted fixes. |
+| `librarian` | Sonnet | Dependency research, version compatibility, and migration guidance. |
+| `researcher` | Sonnet | Web research using Exa. Runs searches in isolated Task agents to keep main context clean. |
+
+#### Council Pipeline
+
+| Agent | Model | Purpose |
+|---|---|---|
+| `councillor-a` | Opus | Architecture and security perspective. |
+| `councillor-b` | Configurable* | Pragmatist — developer experience, ecosystem health, cost, incremental delivery. |
+| `councillor-c` | Opus | Devil's advocate — failure modes, threat models, unvalidated assumptions. |
+| `council-master` | Opus | Orchestrates all three councillors and synthesises a single recommendation. |
+
+> \* Councillor B's model is chosen at install time. Default is `claude-sonnet-4-6`; set it to `claude-opus-4-6` for higher-stakes environments.
+
+---
+
+### Inter-Agent Communication (`.workbench/`)
+
+All agents communicate through a shared `.workbench/<task-name>/` directory. See `steering/workbench-protocol.md` for the full spec. Key files:
+
+| File | Written by | Read by |
+|---|---|---|
+| `task.md` | code-supervisor | all agents |
+| `exploration-brief.md` | explorer | planner, developer |
+| `plan.md` | planner | developer, tester, reviewer |
+| `dev-notes.md` | developer (append) | reviewer, simplifier |
+| `test-results.md` | tester | reviewer, code-supervisor |
+| `review.md` | reviewer | code-supervisor |
+| `council-brief.md` | spec-designer | councillors |
+| `council-synthesis.md` | council-master | spec-designer |
+
+---
+
+### Steering Documents (`steering/`)
 
 Always-active guides that shape every AI interaction:
 
@@ -169,11 +181,42 @@ Always-active guides that shape every AI interaction:
 - **Security Best Practices** — Code security, dependency management, data protection
 - **Testing Best Practices** — Minimal verbosity, output management, performance
 - **TypeScript Best Practices** — Code style, type safety, and testing guidelines
+- **Workbench Protocol** — Inter-agent IPC via `.workbench/` directories
 
-### 🔄 Hooks (`hooks/`)
+---
+
+### Skills (`skills/`)
+
+Reusable workflows installed to `~/.kiro/skills/`:
+
+| Skill | Purpose |
+|---|---|
+| `cartography` | Maps unfamiliar repositories into hierarchical `codemap.md` files. Includes `cartographer.py` for initialising and tracking changes. |
+| `get-code-context-exa` | Finds authoritative code snippets and docs from GitHub, StackOverflow, and technical docs via Exa. Always runs in isolated Task agents. |
+
+---
+
+### MCP Servers
+
+The installer configures MCP servers based on your chosen runtimes and enabled integrations:
+
+| Server | Type | Purpose |
+|---|---|---|
+| `context7` | Local (Node.js) | Up-to-date library and framework documentation |
+| `exa` | Remote (HTTP) | Web search and code context — requires `EXA_API_KEY` |
+| `github-grep` | Remote (HTTP) | Search public GitHub code — no token required |
+| `aws-docs` | Local (Node.js) | AWS service documentation — optional |
+| `azure` | Local (Node.js) | Azure SDK and documentation — optional |
+| `figma` | Local (Node.js) | Figma design file access — optional |
+
+Remote MCP servers (`exa`, `github-grep`) require no local runtime — they connect over HTTP/SSE.
+
+---
+
+### Hooks (`hooks/`)
 
 #### Fuse IT Workflow Hooks
-> **Note:** Git hooks require the GitHub repo name to be set in [`.kiro/settings/github_config.md`](.kiro/settings/github_config.md).
+> **Note:** Git hooks require the GitHub repo name to be set in `.kiro/settings/github_config.md`.
 
 - **Pre-Task Branch Creator** — Creates a GitHub branch for each task before work begins
 - **Post-Task Git Workflow with Q Developer Review** — Commits code, raises a PR, triggers Amazon Q review, iterates on feedback (up to 10 loops), then merges
@@ -203,9 +246,9 @@ Always-active guides that shape every AI interaction:
 
 ---
 
-## ⚠️ After Installation
+## After Installation
 
-- **Steering documents** become active immediately — no restart needed
+- **Steering documents** and **skills** become active immediately — no restart needed
 - **Hooks** require restarting Kiro or reopening the project to activate
 - **Agents** are available immediately via `kiro agent run <name>`
 
@@ -213,13 +256,19 @@ Always-active guides that shape every AI interaction:
 # Verify agents are installed
 kiro agent list
 
-# Test with a quick prompt
-kiro agent run spec-designer "List the agents available to me"
+# Start the design pipeline on a new feature
+kiro agent run product-designer "Build a user notification preference centre"
+
+# Ask the council to evaluate an architectural decision
+kiro agent run council-master "Should we use event sourcing for our audit log?"
+
+# Map an unfamiliar codebase
+kiro agent run explorer "Cartograph this repository"
 ```
 
 ### Adding hooks and steering to a project
 
-The installer puts agents and steering docs into `~/.kiro` (global). To also get the hooks and steering docs active inside a specific project, copy them into the project's `.kiro/` directory:
+The installer puts agents and steering docs into `~/.kiro` (global). To get the hooks and steering docs active inside a specific project, copy them into the project's `.kiro/` directory:
 
 ```bash
 mkdir -p /path/to/your/project/.kiro
@@ -230,7 +279,11 @@ After copying, restart Kiro or reopen the project to activate the hooks.
 
 ---
 
-## ⚙️ Configuration
+## Configuration
+
+### Changing Councillor B's Model
+
+Re-run the installer and enter a different model at the prompt. The JSON config is regenerated each time.
 
 ### Enabling/Disabling Hooks
 
@@ -240,19 +293,6 @@ Edit any `.kiro.hook` file and toggle the `enabled` field:
 {
   "enabled": false,
   "name": "Hook Name"
-}
-```
-
-### Customising File Patterns
-
-Modify the `patterns` array in hook files:
-
-```json
-{
-  "when": {
-    "type": "fileEdited",
-    "patterns": ["src/**/*.ts", "lib/**/*.js"]
-  }
 }
 ```
 
@@ -275,7 +315,7 @@ For project-specific MCP servers (e.g. AWS), create `.kiro/settings/mcp.json` in
 
 ---
 
-## 🛠️ Technology Support
+## Technology Support
 
 - **Languages**: TypeScript, JavaScript, Python
 - **Frameworks**: React, CDK, Docker
@@ -286,7 +326,7 @@ For project-specific MCP servers (e.g. AWS), create `.kiro/settings/mcp.json` in
 
 ---
 
-## 🔒 Security & Compliance
+## Security & Compliance
 
 Built-in practices aligned with ISO 27001 and POPIA:
 
@@ -300,22 +340,24 @@ Built-in practices aligned with ISO 27001 and POPIA:
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
 1. Create a branch: `git checkout -b feat/your-improvement`
-2. Make your changes
-3. Update relevant steering docs or agent prompts
+2. Edit the relevant `.md` files in `agents/`, `steering/`, or `skills/`
+3. Re-run `install.sh` to regenerate JSON configs and verify everything installs cleanly
 4. Submit a pull request with a description of what changed and why
+
+> Agent prompts live in `agents/*.md`. JSON configs are generated at install time and are gitignored — never edit the JSON directly.
 
 ---
 
-## 📄 License
+## License
 
 MIT License — feel free to use and modify for your own projects.
 
 ---
 
-## 🙋 Support
+## Support
 
 - **Issues**: Report bugs or request features via GitHub Issues
 - **Discussions**: Share customisations and ask questions

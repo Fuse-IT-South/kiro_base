@@ -375,6 +375,14 @@ if ($EnableFigma) {
     if ($figmaKey) { Set-EnvPersistent "FIGMA_API_TOKEN" $figmaKey }
 }
 
+Write-Blank
+Write-Host "? Councillor B model (the independent pragmatist councillor)" -ForegroundColor Yellow
+Write-Host "  Default is claude-sonnet-4-6. Options: claude-sonnet-4-6, claude-opus-4-6, claude-haiku-4-5-20251001"
+Write-Host "  Leave blank to use the default."
+$councillorBModelInput = Read-Host "  COUNCILLOR_B_MODEL [claude-sonnet-4-6]"
+$CouncillorBModel = if ($councillorBModelInput) { $councillorBModelInput } else { "claude-sonnet-4-6" }
+Write-Info "Councillor B will use model: $CouncillorBModel"
+
 if ($EnableAws) {
     Write-Blank
     Write-Host "? AWS CLI" -ForegroundColor Yellow
@@ -391,7 +399,7 @@ if ($EnableAws) {
 # ── Install Environment ───────────────────────────────────────────────────────
 Write-Section "Installing Fuse IT Kiro Environment"
 
-foreach ($dir in @("$KiroHome\steering", "$KiroHome\settings", "$KiroHome\hooks", "$KiroHome\agents", "$KiroHome\audit")) {
+foreach ($dir in @("$KiroHome\steering", "$KiroHome\settings", "$KiroHome\hooks", "$KiroHome\agents", "$KiroHome\audit", "$KiroHome\skills")) {
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
 }
 Write-Ok "Config directories ready under $KiroHome\"
@@ -439,6 +447,27 @@ if (Test-Path $McpDst) {
     Write-Info "Backed up existing mcp.json to $backup"
 }
 
+function New-RemoteMcpServer {
+    # Produces a remote (HTTP/SSE) MCP server entry.
+    param([string]$Url, [string]$ApiKey = "")
+    if ($ApiKey) {
+        return [ordered]@{
+            type        = "remote"
+            url         = $Url
+            headers     = @{ "x-api-key" = $ApiKey }
+            disabled    = $false
+            autoApprove = @()
+        }
+    } else {
+        return [ordered]@{
+            type        = "remote"
+            url         = $Url
+            disabled    = $false
+            autoApprove = @()
+        }
+    }
+}
+
 function New-McpServer {
     # DockerImage is only used when Runner is docker or podman.
     # If DockerImage is empty and Runner is docker/podman, falls back to npx.
@@ -484,6 +513,16 @@ $mcpServers["context7"] = New-McpServer -Runner $NodeRunner -Package "@upstash/c
 if ($EnableAws)   { $mcpServers["aws-docs"] = New-McpServer -Runner $NodeRunner   -Package "@aws/aws-documentation-mcp-server" -DockerImage "mcp/aws-documentation" }
 if ($EnableAzure) { $mcpServers["azure"]    = New-McpServer -Runner $NodeRunner   -Package "@azure/mcp@latest" -ExtraArgs @("server", "start") -DockerImage "mcr.microsoft.com/azure-sdk/azure-mcp" }
 if ($EnableFigma) { $mcpServers["figma"]    = New-McpServer -Runner $NodeRunner   -Package "figma-developer-mcp" -ExtraArgs @("--stdio") }
+
+$resolvedExaKey = if ($exaKey) { $exaKey } else { [System.Environment]::GetEnvironmentVariable("EXA_API_KEY") }
+if ($resolvedExaKey) {
+    $mcpServers["exa"] = New-RemoteMcpServer -Url "https://mcp.exa.ai/mcp" -ApiKey $resolvedExaKey
+    Write-Ok "Exa remote MCP enabled"
+} else {
+    Write-Warn "Exa MCP skipped — EXA_API_KEY not set (configure later by re-running the installer)"
+}
+$mcpServers["github-grep"] = New-RemoteMcpServer -Url "https://mcp.grep.app"
+Write-Ok "github-grep remote MCP enabled"
 
 $mcpConfig = [ordered]@{ mcpServers = $mcpServers }
 $mcpJson   = $mcpConfig | ConvertTo-Json -Depth 6
@@ -538,7 +577,7 @@ if (New-AgentJson "product-designer" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "spec-designer" @{
@@ -551,7 +590,7 @@ if (New-AgentJson "spec-designer" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "implementer" @{
@@ -564,7 +603,7 @@ if (New-AgentJson "implementer" @{
     hooks          = @{ agentSpawn = @(@{ command = "git status --short && echo '---' && git branch --show-current" }) }
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "research" @{
@@ -577,7 +616,7 @@ if (New-AgentJson "research" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "councillor-a" @{
@@ -590,20 +629,20 @@ if (New-AgentJson "councillor-a" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "councillor-b" @{
     name           = "councillor-b"
     description    = "Council Advisor B — independent pragmatist perspective on developer experience, ecosystem health, cost, and incremental delivery."
     welcomeMessage = "Provide the architectural or technical decision you want assessed, along with relevant context."
-    model          = "claude-sonnet-4-6"
+    model          = $CouncillorBModel
     tools          = @("fs_read","grep","glob")
     allowedTools   = @("fs_read","grep","glob")
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "councillor-c" @{
@@ -616,7 +655,7 @@ if (New-AgentJson "councillor-c" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "council-master" @{
@@ -629,7 +668,7 @@ if (New-AgentJson "council-master" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 # ── Implementation pipeline agents ───────────────────────────────────────────
@@ -644,7 +683,7 @@ if (New-AgentJson "code-supervisor" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "explorer" @{
@@ -657,7 +696,7 @@ if (New-AgentJson "explorer" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "planner" @{
@@ -670,7 +709,7 @@ if (New-AgentJson "planner" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "developer" @{
@@ -683,7 +722,7 @@ if (New-AgentJson "developer" @{
     hooks          = @{ agentSpawn = @(@{ command = "git status --short && echo '---' && git branch --show-current" }) }
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "reviewer" @{
@@ -696,7 +735,7 @@ if (New-AgentJson "reviewer" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "simplifier" @{
@@ -716,7 +755,7 @@ if (New-AgentJson "simplifier" @{
         }
     }
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "tester" @{
@@ -729,7 +768,7 @@ if (New-AgentJson "tester" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "debugger" @{
@@ -742,7 +781,7 @@ if (New-AgentJson "debugger" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "librarian" @{
@@ -755,7 +794,7 @@ if (New-AgentJson "librarian" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
 if (New-AgentJson "researcher" @{
@@ -768,13 +807,31 @@ if (New-AgentJson "researcher" @{
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $false
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
+
+# ── Skills ────────────────────────────────────────────────────────────────────
+Write-Blank; Write-Info "Installing skills..."
+$SkillsSrc = "$RepoSrc\skills"
+$SkillCount = 0
+
+if (Test-Path $SkillsSrc) {
+    foreach ($skillDir in Get-ChildItem -Path $SkillsSrc -Directory) {
+        $dest = "$KiroHome\skills\$($skillDir.Name)"
+        New-Item -ItemType Directory -Force -Path $dest | Out-Null
+        Copy-Item -Path "$($skillDir.FullName)\*" -Destination $dest -Recurse -Force
+        Write-Ok "Skill installed: $($skillDir.Name)"
+        $SkillCount++
+    }
+} else {
+    Write-Warn "No skills directory found at $SkillsSrc — skipping"
+}
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 Write-Section "Installation Summary"
 
 Write-Host "  Agents installed:     $AgentCount"
+Write-Host "  Skills installed:     $SkillCount"
 Write-Host "  Steering documents:   $SteeringCount"
 Write-Host "  MCP config written:   $McpDst"
 Write-Host "  Node.js MCP runner:   $NodeRunner"
