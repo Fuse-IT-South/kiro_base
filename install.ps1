@@ -133,7 +133,10 @@ Scan-Runtime "uvx" "uvx (Python MCP servers)"
 
 # Docker -- check binary and daemon
 if (Get-Command "docker" -ErrorAction SilentlyContinue) {
+    $ErrorActionPreference_bak = $ErrorActionPreference
+    $ErrorActionPreference = "SilentlyContinue"
     $dockerInfo = & docker info 2>&1
+    $ErrorActionPreference = $ErrorActionPreference_bak
     if ($LASTEXITCODE -eq 0) {
         Write-Ok "Docker available (daemon running)"
     } else {
@@ -145,7 +148,10 @@ if (Get-Command "docker" -ErrorAction SilentlyContinue) {
 
 # Podman -- check binary and daemon
 if (Get-Command "podman" -ErrorAction SilentlyContinue) {
+    $ErrorActionPreference_bak = $ErrorActionPreference
+    $ErrorActionPreference = "SilentlyContinue"
     $podmanInfo = & podman info 2>&1
+    $ErrorActionPreference = $ErrorActionPreference_bak
     if ($LASTEXITCODE -eq 0) {
         Write-Ok "Podman available (daemon running)"
     } else {
