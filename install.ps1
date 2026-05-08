@@ -156,7 +156,14 @@ if (Test-Path "$RepoSrc\.git") {
 
 # Re-exec from the freshly cloned/updated copy so we always run the latest
 # version of this script. KIRO_INSTALL_REEXEC guards against infinite loops.
-if ($env:KIRO_INSTALL_REEXEC -ne "1") {
+# The child process sets this to "1" so it won't re-exec again. We detect
+# whether we ARE the re-exec'd child by checking the variable, then clear it
+# so future runs in the same shell session still re-exec properly.
+if ($env:KIRO_INSTALL_REEXEC -eq "1") {
+    # We are the re-exec'd child — clear the flag and continue.
+    Remove-Item Env:\KIRO_INSTALL_REEXEC -ErrorAction SilentlyContinue
+} else {
+    # We are the original invocation — re-exec from the freshly pulled copy.
     $env:KIRO_INSTALL_REEXEC = "1"
     Write-Info "Re-executing from latest version at $RepoSrc\install.ps1..."
     & powershell -ExecutionPolicy Bypass -File "$RepoSrc\install.ps1"
