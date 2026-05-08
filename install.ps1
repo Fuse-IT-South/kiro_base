@@ -363,8 +363,10 @@ function Set-EnvPersistent {
     param([string]$Key, [string]$Value)
     [System.Environment]::SetEnvironmentVariable($Key, $Value, "User")
     Set-Item "env:$Key" $Value
+    $script:EnvVarsSet = $true
     Write-Ok "$Key saved to user environment variables"
 }
+$EnvVarsSet = $false
 
 Write-Blank
 Write-Host "? Exa API Key (used by the research agent for web search)" -ForegroundColor Yellow
@@ -850,8 +852,10 @@ if ($InstallErrors -gt 0) {
 # -- Next Steps ----------------------------------------------------------------
 Write-Section "Next Steps"
 
-Write-Host "  1. Restart your terminal so environment variables take effect."
-Write-Blank
+if ($EnvVarsSet) {
+    Write-Host "  1. Restart your terminal so environment variables take effect."
+    Write-Blank
+}
 Write-Host "  2. Install Kiro (if you haven't already):"
 Write-Host "     IDE:  Download from https://kiro.dev/downloads"
 Write-Host "     CLI:  winget install Amazon.Kiro   (or see https://kiro.dev)"
