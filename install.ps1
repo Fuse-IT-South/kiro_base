@@ -556,9 +556,9 @@ function New-AgentJson {
         $script:InstallErrors++
         return $false
     }
-    $uri = "file:///" + ($promptPath -replace '\\','/')
-    $Config["prompt"] = $uri
-    $Config | ConvertTo-Json -Depth 10 | Set-Content "$KiroHome\agents\$Name.json" -Encoding UTF8
+    $Config["prompt"] = "file://~/.kiro/agents/$Name.md"
+    $json = $Config | ConvertTo-Json -Depth 10
+    [System.IO.File]::WriteAllText("$KiroHome\agents\$Name.json", $json, (New-Object System.Text.UTF8Encoding $false))
     Write-Ok $Name
     return $true
 }
