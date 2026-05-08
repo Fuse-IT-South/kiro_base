@@ -610,7 +610,7 @@ generate_agent() {
     INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
     return 1
   fi
-  echo "$config" | jq --arg p "file://${prompt_path}" '. + {prompt: $p}' \
+  echo "$config" | jq --arg p "file://~/.kiro/agents/${name}.md" '. + {prompt: $p}' \
     > "${KIRO_HOME}/agents/${name}.json"
   log_success "${name}"
 }
