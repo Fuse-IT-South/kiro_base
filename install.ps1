@@ -1,5 +1,5 @@
-# =============================================================================
-# Fuse IT Kiro Environment — Interactive Installer (Windows / PowerShell)
+﻿# =============================================================================
+# Fuse IT Kiro Environment -- Interactive Installer (Windows / PowerShell)
 # =============================================================================
 # One-command setup for the complete Fuse IT Kiro agentic development
 # environment. Checks prerequisites, clones the private repository to
@@ -8,19 +8,19 @@
 # Prerequisites: GitHub CLI (gh) installed and authenticated, OR any working
 # git credentials for GitHub (SSH key, HTTPS token, etc.).
 #
-# Usage — pick whichever auth method you have:
+# Usage -- pick whichever auth method you have:
 #
-#   Option A — GitHub CLI one-liner (recommended):
+#   Option A -- GitHub CLI one-liner (recommended):
 #     $tmp = "$env:TEMP\kiro-install.ps1"
 #     gh api repos/Fuse-IT-South/kiro_base/contents/install.ps1 `
 #       -H "Accept: application/vnd.github.raw" | Out-File $tmp -Encoding utf8
 #     & $tmp
 #
-#   Option B — Clone with GitHub CLI, then run:
+#   Option B -- Clone with GitHub CLI, then run:
 #     gh repo clone Fuse-IT-South/kiro_base "$HOME\.kiro-src"
 #     & "$HOME\.kiro-src\install.ps1"
 #
-#   Option C — Clone with Git, then run:
+#   Option C -- Clone with Git, then run:
 #     git clone https://github.com/Fuse-IT-South/kiro_base.git "$HOME\.kiro-src"
 #     & "$HOME\.kiro-src\install.ps1"
 #
@@ -34,7 +34,7 @@
 #Requires -Version 5.1
 $ErrorActionPreference = "Stop"
 
-# ── Colours ───────────────────────────────────────────────────────────────────
+# -- Colours -------------------------------------------------------------------
 function Write-Info    { Write-Host "[INFO]    $args" -ForegroundColor Cyan }
 function Write-Ok      { Write-Host "[OK]      $args" -ForegroundColor Green }
 function Write-Warn    { Write-Host "[WARN]    $args" -ForegroundColor Yellow }
@@ -49,7 +49,7 @@ $RepoSsh  = "git@github.com:Fuse-IT-South/kiro_base.git"
 $RepoHttps = "https://github.com/Fuse-IT-South/kiro_base.git"
 $Errors = 0
 
-# ── Banner ────────────────────────────────────────────────────────────────────
+# -- Banner --------------------------------------------------------------------
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host "    Fuse IT Kiro Agentic Environment -- Installer           " -ForegroundColor Cyan
@@ -59,7 +59,7 @@ Write-Host "  Config path:   $KiroHome"
 Write-Host "  Repo cache:    $RepoSrc"
 Write-Host ""
 
-# ── Helper: check a command exists ───────────────────────────────────────────
+# -- Helper: check a command exists -------------------------------------------
 function Test-Command {
     param(
         [string]$Cmd,
@@ -78,7 +78,7 @@ function Test-Command {
     }
 }
 
-# ── Helper: validate JSON file using PowerShell's built-in parser ─────────────
+# -- Helper: validate JSON file using PowerShell's built-in parser -------------
 function Test-JsonFile {
     param([string]$Path)
     try {
@@ -89,7 +89,7 @@ function Test-JsonFile {
     }
 }
 
-# ── Prerequisites ─────────────────────────────────────────────────────────────
+# -- Prerequisites -------------------------------------------------------------
 Write-Section "Checking Prerequisites"
 
 Test-Command "git" "Git" "See https://git-scm.com/downloads" | Out-Null
@@ -98,7 +98,7 @@ Test-Command "git" "Git" "See https://git-scm.com/downloads" | Out-Null
 if (Get-Command "jq" -ErrorAction SilentlyContinue) {
     Write-Ok "jq found ($((Get-Command jq).Source))"
 } else {
-    Write-Warn "jq not found — required to generate agent configs."
+    Write-Warn "jq not found -- required to generate agent configs."
     $installJq = Read-Host "Install jq now? [Y/n]"
     if ($installJq -eq "" -or $installJq -match "^[Yy]") {
         Write-Info "Installing jq via winget..."
@@ -115,7 +115,7 @@ if (Get-Command "jq" -ErrorAction SilentlyContinue) {
     }
 }
 
-# ── Available MCP runtimes (informational — not required) ─────────────────────
+# -- Available MCP runtimes (informational -- not required) ---------------------
 Write-Blank
 Write-Info "Scanning available MCP runtimes..."
 
@@ -131,7 +131,7 @@ function Scan-Runtime {
 Scan-Runtime "npx" "npx (Node.js MCP servers)"
 Scan-Runtime "uvx" "uvx (Python MCP servers)"
 
-# Docker — check binary and daemon
+# Docker -- check binary and daemon
 if (Get-Command "docker" -ErrorAction SilentlyContinue) {
     $dockerInfo = & docker info 2>&1
     if ($LASTEXITCODE -eq 0) {
@@ -143,7 +143,7 @@ if (Get-Command "docker" -ErrorAction SilentlyContinue) {
     Write-Warn "Docker not found -- install from https://docs.docker.com/desktop/windows/"
 }
 
-# Podman — check binary and daemon
+# Podman -- check binary and daemon
 if (Get-Command "podman" -ErrorAction SilentlyContinue) {
     $podmanInfo = & podman info 2>&1
     if ($LASTEXITCODE -eq 0) {
@@ -155,7 +155,7 @@ if (Get-Command "podman" -ErrorAction SilentlyContinue) {
     Write-Warn "Podman not found -- install from https://podman-desktop.io/"
 }
 
-# GitHub access — gh CLI preferred, then HTTPS credential helper, then SSH
+# GitHub access -- gh CLI preferred, then HTTPS credential helper, then SSH
 $GhMethod = ""
 if ((Get-Command "gh" -ErrorAction SilentlyContinue) -and
     (& gh auth status 2>&1 | Select-String "Logged in")) {
@@ -181,7 +181,7 @@ if ($Errors -gt 0) {
     exit 1
 }
 
-# ── Clone or Update Repository ────────────────────────────────────────────────
+# -- Clone or Update Repository ------------------------------------------------
 Write-Section "Kiro Base Repository"
 
 if (Test-Path "$RepoSrc\.git") {
@@ -224,7 +224,7 @@ if ($env:KIRO_INSTALL_REEXEC -ne "1") {
     exit $LASTEXITCODE
 }
 
-# ── Runtime check helpers ──────────────────────────────────────────────────────
+# -- Runtime check helpers ------------------------------------------------------
 function Test-ContainerRuntime {
     param([string]$Runtime)
     if (-not (Get-Command $Runtime -ErrorAction SilentlyContinue)) {
@@ -269,7 +269,7 @@ function Test-Npx {
     return $true
 }
 
-# ── MCP Runtime Selection ─────────────────────────────────────────────────────
+# -- MCP Runtime Selection -----------------------------------------------------
 Write-Section "MCP Server Runtime Configuration"
 
 Write-Host "MCP servers power Kiro's tool integrations. They can be run in different"
@@ -331,7 +331,7 @@ while (-not $PythonRunner) {
 }
 Write-Ok "Python MCP servers will use: $PythonRunner"
 
-# ── Optional Components ───────────────────────────────────────────────────────
+# -- Optional Components -------------------------------------------------------
 Write-Section "Optional Components"
 
 Write-Host "Select which optional components to enable for this machine."
@@ -351,7 +351,7 @@ $EnableAzure  = Read-YesNo "Enable Azure tooling? (azure-mcp)" "n"
 $EnableFigma  = Read-YesNo "Enable Figma integration? (figma-developer-mcp)" "n"
 
 
-# ── API Keys ──────────────────────────────────────────────────────────────────
+# -- API Keys ------------------------------------------------------------------
 Write-Section "API Keys & Credentials"
 
 function Set-EnvPersistent {
@@ -390,7 +390,7 @@ if ($EnableAws) {
     }
 }
 
-# ── Install Environment ───────────────────────────────────────────────────────
+# -- Install Environment -------------------------------------------------------
 Write-Section "Installing Fuse IT Kiro Environment"
 
 foreach ($dir in @("$KiroHome\steering", "$KiroHome\settings", "$KiroHome\hooks", "$KiroHome\agents", "$KiroHome\audit", "$KiroHome\skills")) {
@@ -400,7 +400,7 @@ Write-Ok "Config directories ready under $KiroHome\"
 
 $InstallErrors = 0
 
-# ── Steering Documents ────────────────────────────────────────────────────────
+# -- Steering Documents --------------------------------------------------------
 Write-Blank
 Write-Info "Installing steering documents..."
 $SteeringSrc = "$RepoSrc\steering"
@@ -430,7 +430,7 @@ foreach ($doc in $SteeringFiles) {
     }
 }
 
-# ── MCP Configuration ─────────────────────────────────────────────────────────
+# -- MCP Configuration ---------------------------------------------------------
 Write-Blank
 Write-Info "Generating MCP configuration..."
 $McpDst = "$KiroHome\settings\mcp.json"
@@ -468,7 +468,7 @@ function New-McpServer {
     param([string]$Runner, [string]$Package, [string[]]$ExtraArgs = @(), [string]$DockerImage = "")
     $effectiveRunner = $Runner
     if ($Runner -in "docker","podman" -and $DockerImage -eq "") {
-        Write-Warn "$Package: no Docker image available, falling back to npx"
+        Write-Warn "${Package}: no Docker image available, falling back to npx"
         $effectiveRunner = "npx"
     }
     switch ($effectiveRunner) {
@@ -513,14 +513,14 @@ if ($resolvedExaKey) {
     $mcpServers["exa"] = New-RemoteMcpServer -Url "https://mcp.exa.ai/mcp" -ApiKey $resolvedExaKey
     Write-Ok "Exa remote MCP enabled"
 } else {
-    Write-Warn "Exa MCP skipped — EXA_API_KEY not set (configure later by re-running the installer)"
+    Write-Warn "Exa MCP skipped -- EXA_API_KEY not set (configure later by re-running the installer)"
 }
 $mcpServers["github-grep"] = New-RemoteMcpServer -Url "https://mcp.grep.app"
 Write-Ok "github-grep remote MCP enabled"
 
 $mcpConfig = [ordered]@{ mcpServers = $mcpServers }
 $mcpJson   = $mcpConfig | ConvertTo-Json -Depth 6
-# Use WriteAllText with explicit no-BOM UTF-8 — Out-File -Encoding utf8 adds a BOM
+# Use WriteAllText with explicit no-BOM UTF-8 -- Out-File -Encoding utf8 adds a BOM
 # in PowerShell 5.1 which breaks JSON parsers ("expected value at line 1 column 1")
 [System.IO.File]::WriteAllText($McpDst, $mcpJson, [System.Text.UTF8Encoding]::new($false))
 
@@ -533,12 +533,12 @@ try {
     $InstallErrors++
 }
 
-# ── Agents ────────────────────────────────────────────────────────────────────
+# -- Agents --------------------------------------------------------------------
 Write-Blank
 Write-Info "Installing agent definitions..."
 $AgentsSrc = "$RepoSrc\agents"
 
-# Copy agent prompt files (.md) — these are the source of truth
+# Copy agent prompt files (.md) -- these are the source of truth
 Get-ChildItem "$AgentsSrc\*.md" | ForEach-Object {
     Copy-Item $_.FullName "$KiroHome\agents\$($_.Name)" -Force
 }
@@ -615,7 +615,7 @@ if (New-AgentJson "research" @{
 
 if (New-AgentJson "councillor-a" @{
     name           = "councillor-a"
-    description    = "Council Advisor A — read-only codebase analysis for multi-model consensus. Provides independent architectural and security perspective."
+    description    = "Council Advisor A -- read-only codebase analysis for multi-model consensus. Provides independent architectural and security perspective."
     welcomeMessage = "Provide the architectural or technical decision you want assessed, along with relevant context."
     model          = "claude-opus-4-6"
     tools          = @("fs_read","grep","glob")
@@ -628,7 +628,7 @@ if (New-AgentJson "councillor-a" @{
 
 if (New-AgentJson "councillor-b" @{
     name           = "councillor-b"
-    description    = "Council Advisor B — independent pragmatist perspective on developer experience, ecosystem health, cost, and incremental delivery."
+    description    = "Council Advisor B -- independent pragmatist perspective on developer experience, ecosystem health, cost, and incremental delivery."
     welcomeMessage = "Provide the architectural or technical decision you want assessed, along with relevant context."
     model          = "claude-opus-4-6"
     tools          = @("fs_read","grep","glob")
@@ -641,7 +641,7 @@ if (New-AgentJson "councillor-b" @{
 
 if (New-AgentJson "councillor-c" @{
     name           = "councillor-c"
-    description    = "Council Advisor C — devil's advocate perspective. Identifies failure modes, threat models, and unvalidated assumptions."
+    description    = "Council Advisor C -- devil's advocate perspective. Identifies failure modes, threat models, and unvalidated assumptions."
     welcomeMessage = "Provide the architectural or technical decision you want assessed, along with relevant context."
     model          = "claude-opus-4-6"
     tools          = @("fs_read","grep","glob")
@@ -654,7 +654,7 @@ if (New-AgentJson "councillor-c" @{
 
 if (New-AgentJson "council-master" @{
     name           = "council-master"
-    description    = "Council Synthesis Engine — orchestrates councillor-a, councillor-b, and councillor-c as subagents and produces a single synthesised recommendation saved to .workbench/."
+    description    = "Council Synthesis Engine -- orchestrates councillor-a, councillor-b, and councillor-c as subagents and produces a single synthesised recommendation saved to .workbench/."
     welcomeMessage = "Describe the architectural or technical decision you need the council to evaluate. Include the specific question, relevant context, and any constraints."
     model          = "claude-opus-4-6"
     tools          = @("fs_read","fs_write","grep","glob","subagent")
@@ -665,7 +665,7 @@ if (New-AgentJson "council-master" @{
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
-# ── Implementation pipeline agents ───────────────────────────────────────────
+# -- Implementation pipeline agents -------------------------------------------
 
 if (New-AgentJson "code-supervisor" @{
     name           = "code-supervisor"
@@ -708,7 +708,7 @@ if (New-AgentJson "planner" @{
 
 if (New-AgentJson "developer" @{
     name           = "developer"
-    description    = "Implementation specialist. Receives a bounded sub-task from the plan, reads the exploration brief and task plan, writes code, runs builds and tests, and produces dev-notes.md. Leaf agent — does not plan or orchestrate."
+    description    = "Implementation specialist. Receives a bounded sub-task from the plan, reads the exploration brief and task plan, writes code, runs builds and tests, and produces dev-notes.md. Leaf agent -- does not plan or orchestrate."
     welcomeMessage = "Provide the task name and my specific sub-task. I will read the plan and implement it."
     model          = $null
     tools          = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch")
@@ -804,7 +804,7 @@ if (New-AgentJson "researcher" @{
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
-# ── Skills ────────────────────────────────────────────────────────────────────
+# -- Skills --------------------------------------------------------------------
 Write-Blank; Write-Info "Installing skills..."
 $SkillsSrc = "$RepoSrc\skills"
 $SkillCount = 0
@@ -818,10 +818,10 @@ if (Test-Path $SkillsSrc) {
         $SkillCount++
     }
 } else {
-    Write-Warn "No skills directory found at $SkillsSrc — skipping"
+    Write-Warn "No skills directory found at $SkillsSrc -- skipping"
 }
 
-# ── Summary ───────────────────────────────────────────────────────────────────
+# -- Summary -------------------------------------------------------------------
 Write-Section "Installation Summary"
 
 Write-Host "  Agents installed:     $AgentCount"
@@ -843,7 +843,7 @@ if ($InstallErrors -gt 0) {
     Write-Ok "Installation complete."
 }
 
-# ── Next Steps ────────────────────────────────────────────────────────────────
+# -- Next Steps ----------------------------------------------------------------
 Write-Section "Next Steps"
 
 Write-Host "  1. Restart your terminal so environment variables take effect."
