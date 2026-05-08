@@ -89,71 +89,10 @@ function Test-JsonFile {
     }
 }
 
-# -- Prerequisites -------------------------------------------------------------
+# -- Prerequisites (minimal -- just enough to clone) ---------------------------
 Write-Section "Checking Prerequisites"
 
 Test-Command "git" "Git" "See https://git-scm.com/downloads" | Out-Null
-
-# jq is required to generate agent JSON configs from .md prompt files
-if (Get-Command "jq" -ErrorAction SilentlyContinue) {
-    Write-Ok "jq found ($((Get-Command jq).Source))"
-} else {
-    Write-Warn "jq not found -- required to generate agent configs."
-    $installJq = Read-Host "Install jq now? [Y/n]"
-    if ($installJq -eq "" -or $installJq -match "^[Yy]") {
-        Write-Info "Installing jq via winget..."
-        winget install jqlang.jq --silent --accept-package-agreements --accept-source-agreements
-        if (Get-Command "jq" -ErrorAction SilentlyContinue) {
-            Write-Ok "jq installed successfully"
-        } else {
-            Write-Err "jq installation failed. Install manually: https://jqlang.github.io/jq/download/"
-            $InstallErrors++
-        }
-    } else {
-        Write-Err "jq is required. Install manually: https://jqlang.github.io/jq/download/"
-        $InstallErrors++
-    }
-}
-
-# -- Available MCP runtimes (informational -- not required) ---------------------
-Write-Blank
-Write-Info "Scanning available MCP runtimes..."
-
-function Scan-Runtime {
-    param([string]$Cmd, [string]$Label)
-    if (Get-Command $Cmd -ErrorAction SilentlyContinue) {
-        Write-Ok "$Label available"
-    } else {
-        Write-Warn "$Label not found -- you can install it later or choose a different runtime"
-    }
-}
-
-Scan-Runtime "npx" "npx (Node.js MCP servers)"
-Scan-Runtime "uvx" "uvx (Python MCP servers)"
-
-# Docker -- check binary and daemon
-if (Get-Command "docker" -ErrorAction SilentlyContinue) {
-    $dockerInfo = & docker info 2>&1
-    if ($LASTEXITCODE -eq 0) {
-        Write-Ok "Docker available (daemon running)"
-    } else {
-        Write-Warn "Docker installed but daemon is not running -- start Docker Desktop"
-    }
-} else {
-    Write-Warn "Docker not found -- install from https://docs.docker.com/desktop/windows/"
-}
-
-# Podman -- check binary and daemon
-if (Get-Command "podman" -ErrorAction SilentlyContinue) {
-    $podmanInfo = & podman info 2>&1
-    if ($LASTEXITCODE -eq 0) {
-        Write-Ok "Podman available (daemon running)"
-    } else {
-        Write-Warn "Podman installed but daemon is not running -- run: podman machine start"
-    }
-} else {
-    Write-Warn "Podman not found -- install from https://podman-desktop.io/"
-}
 
 # GitHub access -- gh CLI preferred, then HTTPS credential helper, then SSH
 $GhMethod = ""
@@ -222,6 +161,72 @@ if ($env:KIRO_INSTALL_REEXEC -ne "1") {
     Write-Info "Re-executing from latest version at $RepoSrc\install.ps1..."
     & powershell -ExecutionPolicy Bypass -File "$RepoSrc\install.ps1"
     exit $LASTEXITCODE
+}
+
+$InstallErrors = 0
+
+# -- Additional Prerequisites (run from latest copy) ----------------------------
+Write-Section "Checking Environment"
+
+# jq is required to generate agent JSON configs from .md prompt files
+if (Get-Command "jq" -ErrorAction SilentlyContinue) {
+    Write-Ok "jq found ($((Get-Command jq).Source))"
+} else {
+    Write-Warn "jq not found -- required to generate agent configs."
+    $installJq = Read-Host "Install jq now? [Y/n]"
+    if ($installJq -eq "" -or $installJq -match "^[Yy]") {
+        Write-Info "Installing jq via winget..."
+        winget install jqlang.jq --silent --accept-package-agreements --accept-source-agreements
+        if (Get-Command "jq" -ErrorAction SilentlyContinue) {
+            Write-Ok "jq installed successfully"
+        } else {
+            Write-Err "jq installation failed. Install manually: https://jqlang.github.io/jq/download/"
+            $InstallErrors++
+        }
+    } else {
+        Write-Err "jq is required. Install manually: https://jqlang.github.io/jq/download/"
+        $InstallErrors++
+    }
+}
+
+# -- Available MCP runtimes (informational -- not required) ---------------------
+Write-Blank
+Write-Info "Scanning available MCP runtimes..."
+
+function Scan-Runtime {
+    param([string]$Cmd, [string]$Label)
+    if (Get-Command $Cmd -ErrorAction SilentlyContinue) {
+        Write-Ok "$Label available"
+    } else {
+        Write-Warn "$Label not found -- you can install it later or choose a different runtime"
+    }
+}
+
+Scan-Runtime "npx" "npx (Node.js MCP servers)"
+Scan-Runtime "uvx" "uvx (Python MCP servers)"
+
+# Docker -- check binary and daemon
+if (Get-Command "docker" -ErrorAction SilentlyContinue) {
+    $dockerInfo = & docker info 2>&1
+    if ($LASTEXITCODE -eq 0) {
+        Write-Ok "Docker available (daemon running)"
+    } else {
+        Write-Warn "Docker installed but daemon is not running -- start Docker Desktop"
+    }
+} else {
+    Write-Warn "Docker not found -- install from https://docs.docker.com/desktop/windows/"
+}
+
+# Podman -- check binary and daemon
+if (Get-Command "podman" -ErrorAction SilentlyContinue) {
+    $podmanInfo = & podman info 2>&1
+    if ($LASTEXITCODE -eq 0) {
+        Write-Ok "Podman available (daemon running)"
+    } else {
+        Write-Warn "Podman installed but daemon is not running -- run: podman machine start"
+    }
+} else {
+    Write-Warn "Podman not found -- install from https://podman-desktop.io/"
 }
 
 # -- Runtime check helpers ------------------------------------------------------
@@ -397,8 +402,6 @@ foreach ($dir in @("$KiroHome\steering", "$KiroHome\settings", "$KiroHome\hooks"
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
 }
 Write-Ok "Config directories ready under $KiroHome\"
-
-$InstallErrors = 0
 
 # -- Steering Documents --------------------------------------------------------
 Write-Blank
