@@ -94,6 +94,27 @@ Write-Section "Checking Prerequisites"
 
 Test-Command "git" "Git" "See https://git-scm.com/downloads" | Out-Null
 
+# jq is required to generate agent JSON configs from .md prompt files
+if (Get-Command "jq" -ErrorAction SilentlyContinue) {
+    Write-Ok "jq found ($((Get-Command jq).Source))"
+} else {
+    Write-Warn "jq not found — required to generate agent configs."
+    $installJq = Read-Host "Install jq now? [Y/n]"
+    if ($installJq -eq "" -or $installJq -match "^[Yy]") {
+        Write-Info "Installing jq via winget..."
+        winget install jqlang.jq --silent --accept-package-agreements --accept-source-agreements
+        if (Get-Command "jq" -ErrorAction SilentlyContinue) {
+            Write-Ok "jq installed successfully"
+        } else {
+            Write-Err "jq installation failed. Install manually: https://jqlang.github.io/jq/download/"
+            $InstallErrors++
+        }
+    } else {
+        Write-Err "jq is required. Install manually: https://jqlang.github.io/jq/download/"
+        $InstallErrors++
+    }
+}
+
 # ── Available MCP runtimes (informational — not required) ─────────────────────
 Write-Blank
 Write-Info "Scanning available MCP runtimes..."
@@ -482,26 +503,134 @@ try {
 # ── Agents ────────────────────────────────────────────────────────────────────
 Write-Blank
 Write-Info "Installing agent definitions..."
-$AgentsSrc  = "$RepoSrc\agents"
-$CoreAgents = @("product-designer", "spec-designer", "implementer", "research", "councillor-a", "councillor-b", "councillor-c", "council-master")
+$AgentsSrc = "$RepoSrc\agents"
+
+# Copy agent prompt files (.md) — these are the source of truth
+Get-ChildItem "$AgentsSrc\*.md" | ForEach-Object {
+    Copy-Item $_.FullName "$KiroHome\agents\$($_.Name)" -Force
+}
+
+# Generate agent JSON configs from prompt files.
+# Each JSON references the .md file rather than inlining the prompt text.
+function New-AgentJson {
+    param([string]$Name, [hashtable]$Config)
+    $promptPath = "$KiroHome\agents\$Name.md"
+    if (-not (Test-Path $promptPath)) {
+        Write-Err "Missing prompt file: $promptPath"
+        $script:InstallErrors++
+        return $false
+    }
+    $Config["prompt"] = "file://$promptPath"
+    $Config | ConvertTo-Json -Depth 10 | Set-Content "$KiroHome\agents\$Name.json" -Encoding UTF8
+    Write-Ok $Name
+    return $true
+}
 
 $AgentCount = 0
-foreach ($agent in $CoreAgents) {
-    $src = "$AgentsSrc\$agent.json"
-    if (-not (Test-Path $src)) {
-        Write-Err "Missing agent file: $src"
-        $InstallErrors++
-        continue
-    }
-    if (-not (Test-JsonFile $src)) {
-        Write-Err "Invalid JSON in: $src"
-        $InstallErrors++
-        continue
-    }
-    Copy-Item $src "$KiroHome\agents\$agent.json" -Force
-    Write-Ok $agent
-    $AgentCount++
-}
+
+if (New-AgentJson "product-designer" @{
+    name           = "product-designer"
+    description    = "Conducts a structured discovery conversation, delegates to spec-designer to produce a design spec, then hands off to the implementer to build it. Primary entry point for new feature development."
+    welcomeMessage = "What would you like to build? Give me a brief description and I will help you flesh out the details."
+    model          = $null
+    tools          = @("fs_read","fs_write","grep","glob","subagent")
+    allowedTools   = @("fs_read","grep","glob","subagent")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "spec-designer" @{
+    name           = "spec-designer"
+    description    = "Software architect agent. Produces comprehensive design documents in .workbench/ as single or hierarchical specs. Extends existing specs rather than duplicating. Uses research subagent for unfamiliar domains."
+    welcomeMessage = "What would you like me to design? Describe the library, system, or feature you have in mind."
+    model          = $null
+    tools          = @("web_search","web_fetch","fs_read","fs_write","subagent","grep","glob")
+    allowedTools   = @("web_search","web_fetch","fs_read","grep","glob","subagent")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "implementer" @{
+    name           = "implementer"
+    description    = "Senior software engineer. Checks .workbench/ for existing specs before starting. For simple tasks implements directly; for moderate tasks spawns spec-designer; for complex tasks spawns research then spec-designer. Follows hierarchical spec dependency order. Enforces git branch workflow."
+    welcomeMessage = "What would you like me to build?"
+    model          = $null
+    tools          = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","subagent")
+    allowedTools   = @("fs_read","grep","glob","code","subagent")
+    hooks          = @{ agentSpawn = @(@{ command = "git status --short && echo '---' && git branch --show-current" }) }
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "research" @{
+    name           = "research"
+    description    = "Deep-dives into topics via web search and synthesises findings into a structured markdown document in .workbench/. Includes sources with publication dates and flags conflicts between sources."
+    welcomeMessage = "What topic would you like to research?"
+    model          = $null
+    tools          = @("web_search","web_fetch","fs_read","fs_write")
+    allowedTools   = @("web_search","web_fetch","fs_read","fs_write")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "councillor-a" @{
+    name           = "councillor-a"
+    description    = "Council Advisor A — read-only codebase analysis for multi-model consensus. Provides independent architectural and security perspective."
+    welcomeMessage = "Provide the architectural or technical decision you want assessed, along with relevant context."
+    model          = "claude-opus-4-6"
+    tools          = @("fs_read","grep","glob")
+    allowedTools   = @("fs_read","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "councillor-b" @{
+    name           = "councillor-b"
+    description    = "Council Advisor B — independent pragmatist perspective on developer experience, ecosystem health, cost, and incremental delivery."
+    welcomeMessage = "Provide the architectural or technical decision you want assessed, along with relevant context."
+    model          = "claude-sonnet-4-6"
+    tools          = @("fs_read","grep","glob")
+    allowedTools   = @("fs_read","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "councillor-c" @{
+    name           = "councillor-c"
+    description    = "Council Advisor C — devil's advocate perspective. Identifies failure modes, threat models, and unvalidated assumptions."
+    welcomeMessage = "Provide the architectural or technical decision you want assessed, along with relevant context."
+    model          = "claude-opus-4-6"
+    tools          = @("fs_read","grep","glob")
+    allowedTools   = @("fs_read","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "council-master" @{
+    name           = "council-master"
+    description    = "Council Synthesis Engine — orchestrates councillor-a, councillor-b, and councillor-c as subagents and produces a single synthesised recommendation saved to .workbench/."
+    welcomeMessage = "Describe the architectural or technical decision you need the council to evaluate. Include the specific question, relevant context, and any constraints."
+    model          = "claude-opus-4-6"
+    tools          = @("fs_read","fs_write","grep","glob","subagent")
+    allowedTools   = @("fs_read","fs_write","grep","glob","subagent")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 Write-Section "Installation Summary"

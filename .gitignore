@@ -36,3 +36,5 @@ logs/
 # Kiro settings (optional - remove if you want to share MCP config)
 # .kiro/settings/
 blog*
+# Generated agent JSON configs — source of truth is agents/*.md
+agents/*.json

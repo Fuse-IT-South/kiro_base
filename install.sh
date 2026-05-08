@@ -91,7 +91,46 @@ check_command() {
   fi
 }
 
+prompt_yesno() {
+  local question="$1" default="${2:-n}"
+  local prompt_str answer
+  [[ "$default" == "y" ]] && prompt_str="[Y/n]" || prompt_str="[y/N]"
+  read -rp "  ${question} ${prompt_str}: " answer
+  answer="${answer:-$default}"
+  [[ "$(echo "$answer" | tr '[:upper:]' '[:lower:]')" == "y" ]]
+}
+
 check_command "git" "Git" "See https://git-scm.com/downloads"
+
+# jq is required to generate agent JSON configs from .md prompt files
+if command -v jq &>/dev/null; then
+  log_success "jq found ($(command -v jq))"
+else
+  log_warning "jq not found — required to generate agent configs."
+  if prompt_yesno "Install jq now?"; then
+    if [[ "$OS" == "macos" ]]; then
+      brew install jq
+    elif command -v apt-get &>/dev/null; then
+      sudo apt-get install -y jq
+    elif command -v dnf &>/dev/null; then
+      sudo dnf install -y jq
+    elif command -v pacman &>/dev/null; then
+      sudo pacman -Sy --noconfirm jq
+    else
+      log_error "Could not auto-install jq — unknown package manager. Install manually: https://jqlang.github.io/jq/download/"
+      ERRORS=$((ERRORS + 1))
+    fi
+    if command -v jq &>/dev/null; then
+      log_success "jq installed successfully"
+    else
+      log_error "jq installation failed. Install manually: https://jqlang.github.io/jq/download/"
+      ERRORS=$((ERRORS + 1))
+    fi
+  else
+    log_error "jq is required. Install it manually: https://jqlang.github.io/jq/download/"
+    ERRORS=$((ERRORS + 1))
+  fi
+fi
 
 # ── Available MCP runtimes (informational — not required) ─────────────────────
 log_blank
@@ -335,15 +374,6 @@ echo -e "Select which optional components to enable for this machine."
 echo -e "You can enable project-specific ones later per project."
 log_blank
 
-prompt_yesno() {
-  local question="$1" default="${2:-n}"
-  local prompt_str answer
-  [[ "$default" == "y" ]] && prompt_str="[Y/n]" || prompt_str="[y/N]"
-  read -rp "  ${question} ${prompt_str}: " answer
-  answer="${answer:-$default}"
-  [[ "$(echo "$answer" | tr '[:upper:]' '[:lower:]')" == "y" ]]
-}
-
 ENABLE_AWS=false
 ENABLE_AZURE=false
 ENABLE_FIGMA=false
@@ -539,20 +569,159 @@ AGENTS_SRC="${REPO_SRC}/agents"
 HOOKS_SRC="${REPO_SRC}/hooks"
 SETTINGS_SRC="${REPO_SRC}/settings"
 
-CORE_AGENTS=("product-designer" "spec-designer" "implementer" "research" "councillor-a" "councillor-b" "councillor-c" "council-master")
+# Copy agent prompt files (.md) — these are the source of truth
+for md in "${AGENTS_SRC}"/*.md; do
+  cp "$md" "${KIRO_HOME}/agents/$(basename "$md")"
+done
+
+# Generate agent JSON configs from prompt files
+# Each JSON references the .md file rather than inlining the prompt text.
+generate_agent() {
+  local name="$1"; shift
+  local config="$1"; shift   # JSON object string with all agent config fields
+  local prompt_path="${KIRO_HOME}/agents/${name}.md"
+  if [[ ! -f "$prompt_path" ]]; then
+    log_error "Missing prompt file: ${prompt_path}"
+    INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
+    return 1
+  fi
+  echo "$config" | jq --arg p "file://${prompt_path}" '. + {prompt: $p}' \
+    > "${KIRO_HOME}/agents/${name}.json"
+  log_success "${name}"
+}
 
 AGENT_COUNT=0
-for agent in "${CORE_AGENTS[@]}"; do
-  src="${AGENTS_SRC}/${agent}.json"
-  if [[ ! -f "$src" ]]; then
-    log_error "Missing agent file: ${src}"
-    INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
-    continue
-  fi
-  cp "$src" "${KIRO_HOME}/agents/${agent}.json"
-  log_success "${agent}"
-  AGENT_COUNT=$((AGENT_COUNT + 1))
-done
+
+generate_agent "product-designer" '{
+  "name": "product-designer",
+  "description": "Conducts a structured discovery conversation, delegates to spec-designer to produce a design spec, then hands off to the implementer to build it. Primary entry point for new feature development.",
+  "welcomeMessage": "What would you like to build? Give me a brief description and I will help you flesh out the details.",
+  "model": null,
+  "tools": ["fs_read","fs_write","grep","glob","subagent"],
+  "allowedTools": ["fs_read","grep","glob","subagent"],
+  "hooks": {},
+  "mcpServers": {},
+  "useLegacyMcpJson": false,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md",
+    "file://.workbench/**/*.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+
+generate_agent "spec-designer" '{
+  "name": "spec-designer",
+  "description": "Software architect agent. Produces comprehensive design documents in .workbench/ as single or hierarchical specs. Extends existing specs rather than duplicating. Uses research subagent for unfamiliar domains.",
+  "welcomeMessage": "What would you like me to design? Describe the library, system, or feature you have in mind.",
+  "model": null,
+  "tools": ["web_search","web_fetch","fs_read","fs_write","subagent","grep","glob"],
+  "allowedTools": ["web_search","web_fetch","fs_read","grep","glob","subagent"],
+  "hooks": {},
+  "mcpServers": {},
+  "useLegacyMcpJson": false,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+
+generate_agent "implementer" '{
+  "name": "implementer",
+  "description": "Senior software engineer. Checks .workbench/ for existing specs before starting. For simple tasks implements directly; for moderate tasks spawns spec-designer; for complex tasks spawns research then spec-designer. Follows hierarchical spec dependency order. Enforces git branch workflow.",
+  "welcomeMessage": "What would you like me to build?",
+  "model": null,
+  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","subagent"],
+  "allowedTools": ["fs_read","grep","glob","code","subagent"],
+  "hooks": {
+    "agentSpawn": [{"command": "git status --short && echo '---' && git branch --show-current"}]
+  },
+  "mcpServers": {},
+  "useLegacyMcpJson": false,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+
+generate_agent "research" '{
+  "name": "research",
+  "description": "Deep-dives into topics via web search and synthesises findings into a structured markdown document in .workbench/. Includes sources with publication dates and flags conflicts between sources.",
+  "welcomeMessage": "What topic would you like to research?",
+  "model": null,
+  "tools": ["web_search","web_fetch","fs_read","fs_write"],
+  "allowedTools": ["web_search","web_fetch","fs_read","fs_write"],
+  "hooks": {},
+  "mcpServers": {},
+  "useLegacyMcpJson": false,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+
+generate_agent "councillor-a" '{
+  "name": "councillor-a",
+  "description": "Council Advisor A — read-only codebase analysis for multi-model consensus. Provides independent architectural and security perspective.",
+  "welcomeMessage": "Provide the architectural or technical decision you want assessed, along with relevant context.",
+  "model": "claude-opus-4-6",
+  "tools": ["fs_read","grep","glob"],
+  "allowedTools": ["fs_read","grep","glob"],
+  "hooks": {},
+  "mcpServers": {},
+  "useLegacyMcpJson": false,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+
+generate_agent "councillor-b" '{
+  "name": "councillor-b",
+  "description": "Council Advisor B — independent pragmatist perspective on developer experience, ecosystem health, cost, and incremental delivery.",
+  "welcomeMessage": "Provide the architectural or technical decision you want assessed, along with relevant context.",
+  "model": "claude-sonnet-4-6",
+  "tools": ["fs_read","grep","glob"],
+  "allowedTools": ["fs_read","grep","glob"],
+  "hooks": {},
+  "mcpServers": {},
+  "useLegacyMcpJson": false,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+
+generate_agent "councillor-c" '{
+  "name": "councillor-c",
+  "description": "Council Advisor C — devil'\''s advocate perspective. Identifies failure modes, threat models, and unvalidated assumptions.",
+  "welcomeMessage": "Provide the architectural or technical decision you want assessed, along with relevant context.",
+  "model": "claude-opus-4-6",
+  "tools": ["fs_read","grep","glob"],
+  "allowedTools": ["fs_read","grep","glob"],
+  "hooks": {},
+  "mcpServers": {},
+  "useLegacyMcpJson": false,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+
+generate_agent "council-master" '{
+  "name": "council-master",
+  "description": "Council Synthesis Engine — orchestrates councillor-a, councillor-b, and councillor-c as subagents and produces a single synthesised recommendation saved to .workbench/.",
+  "welcomeMessage": "Describe the architectural or technical decision you need the council to evaluate. Include the specific question, relevant context, and any constraints.",
+  "model": "claude-opus-4-6",
+  "tools": ["fs_read","fs_write","grep","glob","subagent"],
+  "allowedTools": ["fs_read","fs_write","grep","glob","subagent"],
+  "hooks": {},
+  "mcpServers": {},
+  "useLegacyMcpJson": false,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 log_section "Installation Summary"
