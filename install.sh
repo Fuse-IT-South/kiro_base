@@ -377,14 +377,11 @@ log_blank
 ENABLE_AWS=false
 ENABLE_AZURE=false
 ENABLE_FIGMA=false
-ENABLE_COUNCIL=false
-
 # prompt_yesno exits non-zero when user says "n" — guard with || true so set -e
 # doesn't abort the script on a legitimate "no" answer.
 prompt_yesno "Enable AWS tooling? (aws-documentation MCP server)" "n"          && ENABLE_AWS=true    || true
 prompt_yesno "Enable Azure tooling? (azure-mcp)" "n"                           && ENABLE_AZURE=true  || true
 prompt_yesno "Enable Figma integration? (figma-developer-mcp)" "n"             && ENABLE_FIGMA=true  || true
-ENABLE_COUNCIL=true  # Council agents are always installed
 
 # ── API Keys ──────────────────────────────────────────────────────────────────
 log_section "API Keys & Credentials"
@@ -425,14 +422,7 @@ if [[ "$ENABLE_FIGMA" == true ]]; then
   [[ -n "$figma_key" ]] && add_env_var "FIGMA_API_TOKEN" "$figma_key"
 fi
 
-# Council model selection (Councillor B — the pragmatist dissenter — can be swapped to a different model)
-log_blank
-log_prompt "Councillor B model (the independent pragmatist councillor)"
-echo "  Default is claude-sonnet-4-6. Options: claude-sonnet-4-6, claude-opus-4-6, claude-haiku-4-5-20251001"
-echo "  Leave blank to use the default."
-read -rp "  COUNCILLOR_B_MODEL [claude-sonnet-4-6]: " councillor_b_model_input
-COUNCILLOR_B_MODEL="${councillor_b_model_input:-claude-sonnet-4-6}"
-log_info "Councillor B will use model: ${COUNCILLOR_B_MODEL}"
+
 
 # AWS CLI
 if [[ "$ENABLE_AWS" == true ]]; then
@@ -720,25 +710,23 @@ generate_agent "councillor-a" '{
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
-generate_agent "councillor-b" "$(jq -n \
-  --arg model "${COUNCILLOR_B_MODEL}" \
-  '{
-    "name": "councillor-b",
-    "description": "Council Advisor B — independent pragmatist perspective on developer experience, ecosystem health, cost, and incremental delivery.",
-    "welcomeMessage": "Provide the architectural or technical decision you want assessed, along with relevant context.",
-    "model": $model,
-    "tools": ["fs_read","grep","glob"],
-    "allowedTools": ["fs_read","grep","glob"],
-    "hooks": {},
-    "mcpServers": {},
-    "useLegacyMcpJson": false,
-    "resources": [
-      "file://~/.kiro/steering/**/*.md",
-      "file://.kiro/steering/**/*.md",
-      "skill://~/.kiro/skills/*/SKILL.md",
-      "skill://.kiro/skills/*/SKILL.md"
-    ]
-  }')" && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "councillor-b" '{
+  "name": "councillor-b",
+  "description": "Council Advisor B — independent pragmatist perspective on developer experience, ecosystem health, cost, and incremental delivery.",
+  "welcomeMessage": "Provide the architectural or technical decision you want assessed, along with relevant context.",
+  "model": "claude-opus-4-6",
+  "tools": ["fs_read","grep","glob"],
+  "allowedTools": ["fs_read","grep","glob"],
+  "hooks": {},
+  "mcpServers": {},
+  "useLegacyMcpJson": false,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
 generate_agent "councillor-c" '{
   "name": "councillor-c",

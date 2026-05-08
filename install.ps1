@@ -349,7 +349,7 @@ function Read-YesNo {
 $EnableAws    = Read-YesNo "Enable AWS tooling? (aws-documentation MCP server)" "n"
 $EnableAzure  = Read-YesNo "Enable Azure tooling? (azure-mcp)" "n"
 $EnableFigma  = Read-YesNo "Enable Figma integration? (figma-developer-mcp)" "n"
-$EnableCouncil = $true  # Council agents are always installed
+
 
 # ── API Keys ──────────────────────────────────────────────────────────────────
 Write-Section "API Keys & Credentials"
@@ -375,13 +375,7 @@ if ($EnableFigma) {
     if ($figmaKey) { Set-EnvPersistent "FIGMA_API_TOKEN" $figmaKey }
 }
 
-Write-Blank
-Write-Host "? Councillor B model (the independent pragmatist councillor)" -ForegroundColor Yellow
-Write-Host "  Default is claude-sonnet-4-6. Options: claude-sonnet-4-6, claude-opus-4-6, claude-haiku-4-5-20251001"
-Write-Host "  Leave blank to use the default."
-$councillorBModelInput = Read-Host "  COUNCILLOR_B_MODEL [claude-sonnet-4-6]"
-$CouncillorBModel = if ($councillorBModelInput) { $councillorBModelInput } else { "claude-sonnet-4-6" }
-Write-Info "Councillor B will use model: $CouncillorBModel"
+
 
 if ($EnableAws) {
     Write-Blank
@@ -636,7 +630,7 @@ if (New-AgentJson "councillor-b" @{
     name           = "councillor-b"
     description    = "Council Advisor B — independent pragmatist perspective on developer experience, ecosystem health, cost, and incremental delivery."
     welcomeMessage = "Provide the architectural or technical decision you want assessed, along with relevant context."
-    model          = $CouncillorBModel
+    model          = "claude-opus-4-6"
     tools          = @("fs_read","grep","glob")
     allowedTools   = @("fs_read","grep","glob")
     hooks          = @{}

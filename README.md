@@ -96,7 +96,6 @@ The installer will:
 - Ask how you want to run Node.js MCP servers (npx / npm / Docker / Podman)
 - Ask how you want to run Python MCP servers (uvx / Docker / Podman)
 - Ask which optional components to enable (AWS, Azure, Figma)
-- Let you choose the model for Councillor B (the pragmatist dissenter)
 - Prompt for API keys (Exa, Figma) and store them in your shell profile
 - Install steering documents, hooks, skills, and agent definitions to `~/.kiro/`
 - Enable Exa and github-grep as remote MCP servers (no local runtime required)
@@ -141,11 +140,9 @@ Agents operate across two pipelines:
 | Agent | Model | Purpose |
 |---|---|---|
 | `councillor-a` | Opus | Architecture and security perspective. |
-| `councillor-b` | Configurable* | Pragmatist — developer experience, ecosystem health, cost, incremental delivery. |
+| `councillor-b` | Opus | Pragmatist — developer experience, ecosystem health, cost, incremental delivery. |
 | `councillor-c` | Opus | Devil's advocate — failure modes, threat models, unvalidated assumptions. |
 | `council-master` | Opus | Orchestrates all three councillors and synthesises a single recommendation. |
-
-> \* Councillor B's model is chosen at install time. Default is `claude-sonnet-4-6`; set it to `claude-opus-4-6` for higher-stakes environments.
 
 ---
 
@@ -280,10 +277,6 @@ After copying, restart Kiro or reopen the project to activate the hooks.
 ---
 
 ## Configuration
-
-### Changing Councillor B's Model
-
-Re-run the installer and enter a different model at the prompt. The JSON config is regenerated each time.
 
 ### Enabling/Disabling Hooks
 
