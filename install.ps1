@@ -608,6 +608,45 @@ if (New-AgentJson "council-master" @{
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
+if (New-AgentJson "councillor-a" @{
+    name           = "councillor-a"
+    description    = "Architecture and security perspective on the council. Evaluates structural soundness, scalability, and security implications of technical decisions."
+    welcomeMessage = "Provide the decision question and context. I will assess it from an architecture and security perspective."
+    model          = "claude-opus-4-6"
+    tools          = @("fs_read","grep","glob")
+    allowedTools   = @("fs_read","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "councillor-b" @{
+    name           = "councillor-b"
+    description    = "Pragmatism and ecosystem perspective on the council. Focuses on developer experience, ecosystem health, cost, and incremental delivery."
+    welcomeMessage = "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective."
+    model          = "claude-opus-4-6"
+    tools          = @("fs_read","grep","glob")
+    allowedTools   = @("fs_read","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "councillor-c" @{
+    name           = "councillor-c"
+    description    = "Devil's advocate on the council. Probes failure modes, threat models, and unvalidated assumptions in technical decisions."
+    welcomeMessage = "Provide the decision question and context. I will stress-test it for failure modes and hidden risks."
+    model          = "claude-opus-4-6"
+    tools          = @("fs_read","grep","glob")
+    allowedTools   = @("fs_read","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
 # -- Implementation pipeline ---------------------------------------------------
 
 if (New-AgentJson "planner" @{
