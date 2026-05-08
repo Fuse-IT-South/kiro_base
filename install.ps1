@@ -632,6 +632,145 @@ if (New-AgentJson "council-master" @{
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
 }) { $AgentCount++ }
 
+# ── Implementation pipeline agents ───────────────────────────────────────────
+
+if (New-AgentJson "code-supervisor" @{
+    name           = "code-supervisor"
+    description    = "Implementation orchestrator. Dispatches explorer, planner, developer, reviewer, simplifier, tester, and debugger in waves. Use for complex multi-file implementations. For simple tasks use implementer directly."
+    welcomeMessage = "Describe what needs to be implemented. I will coordinate the specialist agents to get it done."
+    model          = $null
+    tools          = @("fs_read","fs_write","grep","glob","subagent")
+    allowedTools   = @("fs_read","fs_write","grep","glob","subagent")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "explorer" @{
+    name           = "explorer"
+    description    = "Codebase investigation specialist. Maps project structure, reads documentation, researches library patterns via Context7. Produces exploration-brief.md in .workbench/<task-name>/."
+    welcomeMessage = "Provide the task name and a description of what needs to be built. I will investigate the codebase and produce an exploration brief."
+    model          = $null
+    tools          = @("fs_read","shell","grep","glob","web_search","web_fetch")
+    allowedTools   = @("fs_read","shell","grep","glob","web_search","web_fetch")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "planner" @{
+    name           = "planner"
+    description    = "Execution planning specialist. Reads the exploration brief and produces a wave-based task plan with sub-tasks assigned to specific agents. Writes task.md and questions.md to .workbench/<task-name>/."
+    welcomeMessage = "Provide the task name and paths to the exploration brief (and spec if available). I will produce a wave-based execution plan."
+    model          = $null
+    tools          = @("fs_read","fs_write","grep","glob")
+    allowedTools   = @("fs_read","fs_write","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "developer" @{
+    name           = "developer"
+    description    = "Implementation specialist. Receives a bounded sub-task from the plan, reads the exploration brief and task plan, writes code, runs builds and tests, and produces dev-notes.md. Leaf agent — does not plan or orchestrate."
+    welcomeMessage = "Provide the task name and my specific sub-task. I will read the plan and implement it."
+    model          = $null
+    tools          = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch")
+    allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch")
+    hooks          = @{ agentSpawn = @(@{ command = "git status --short && echo '---' && git branch --show-current" }) }
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "reviewer" @{
+    name           = "reviewer"
+    description    = "Staff Engineer code reviewer. Reads exploration brief, task plan, dev-notes, and source files. Produces severity-categorised review.md (Critical / Important / Suggestion). Does not modify code."
+    welcomeMessage = "Provide the task name. I will review the implemented code against the plan and project conventions."
+    model          = $null
+    tools          = @("fs_read","fs_write","grep","glob")
+    allowedTools   = @("fs_read","fs_write","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "simplifier" @{
+    name           = "simplifier"
+    description    = "Code refinement specialist. Improves clarity, naming, and consistency of recently implemented code without changing behaviour. Uses Git MCP to identify changed files. Produces simplifier-notes.md."
+    welcomeMessage = "Provide the task name. I will refine the recently implemented code for clarity and consistency."
+    model          = $null
+    tools          = @("fs_read","fs_write","shell","grep","glob")
+    allowedTools   = @("fs_read","fs_write","shell","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{
+        git = @{
+            type    = "stdio"
+            command = "uvx"
+            args    = @("mcp-server-git")
+            env     = @{ GIT_CONFIG_GLOBAL = "/dev/null" }
+        }
+    }
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "tester" @{
+    name           = "tester"
+    description    = "QA Engineer. Designs and writes tests for implemented code, analyses coverage gaps, and verifies behaviour. Follows the testing framework and patterns already in the project. Produces test-notes.md."
+    welcomeMessage = "Provide the task name. I will write tests for the implemented code."
+    model          = $null
+    tools          = @("fs_read","fs_write","shell","grep","glob")
+    allowedTools   = @("fs_read","fs_write","shell","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "debugger" @{
+    name           = "debugger"
+    description    = "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code."
+    welcomeMessage = "Provide the task name and a description of the issue. I will investigate and confirm the root cause."
+    model          = $null
+    tools          = @("fs_read","shell","grep","glob")
+    allowedTools   = @("fs_read","shell","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "librarian" @{
+    name           = "librarian"
+    description    = "Library documentation and API research specialist. Looks up official docs via Context7, supplements with web search. Provides evidence-based answers with source attribution. Produces librarian-research.md."
+    welcomeMessage = "What library, framework, or API do you need documentation on? Include the version if you know it."
+    model          = $null
+    tools          = @("fs_read","fs_write","web_search","web_fetch","grep","glob")
+    allowedTools   = @("fs_read","fs_write","web_search","web_fetch","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "researcher" @{
+    name           = "researcher"
+    description    = "Academic and technical research specialist. Finds, filters, and explains research papers and in-depth technical material using the Feynman technique. Flags source conflicts and outdated information."
+    welcomeMessage = "What topic would you like me to research? I will find authoritative sources and explain the key findings clearly."
+    model          = $null
+    tools          = @("fs_read","fs_write","web_search","web_fetch")
+    allowedTools   = @("fs_read","fs_write","web_search","web_fetch")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $false
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
+}) { $AgentCount++ }
+
 # ── Summary ───────────────────────────────────────────────────────────────────
 Write-Section "Installation Summary"
 
