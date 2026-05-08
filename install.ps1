@@ -556,7 +556,8 @@ function New-AgentJson {
         $script:InstallErrors++
         return $false
     }
-    $Config["prompt"] = "file://$promptPath"
+    $uri = "file:///" + ($promptPath -replace '\\','/')
+    $Config["prompt"] = $uri
     $Config | ConvertTo-Json -Depth 10 | Set-Content "$KiroHome\agents\$Name.json" -Encoding UTF8
     Write-Ok $Name
     return $true
