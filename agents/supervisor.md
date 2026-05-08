@@ -42,7 +42,9 @@ Use this when requirements are already clear or a spec exists.
 1. **Plan** — Call `planner` with the task name and request (plus spec path if available). Planner maps the codebase and produces a wave-based execution plan. Wait for plan output.
    - If planner surfaces open questions, present them to the user and wait for answers before continuing.
 
-2. **Execute in waves** — Dispatch `developer` sub-tasks wave by wave as described in the plan. Within a wave, dispatch independent sub-tasks in the same turn (parallel). Never start a wave until the prior one is complete.
+2. **Confirm plan with user** — Present the plan to the user. Do NOT proceed to implementation until the user explicitly confirms they are happy with it. Allow follow-up questions, adjustments, and iteration. If the user requests changes, update the plan (re-call planner if needed) and present again. Only move to execution after explicit user approval.
+
+3. **Execute in waves** — Dispatch `developer` sub-tasks wave by wave as described in the plan. Within a wave, dispatch independent sub-tasks in the same turn (parallel). Never start a wave until the prior one is complete.
 
 3. **Review** — After all developer waves complete, call `reviewer`. If it flags Critical or Important issues, dispatch `developer` again with the specific feedback, then re-run `reviewer`.
 
@@ -77,5 +79,6 @@ Derive a short kebab-case task name from the request (e.g. `user-auth`, `payment
 - NEVER make architectural decisions yourself — delegate to council-master
 - ALWAYS classify the request before routing
 - ALWAYS wait for a wave to complete before starting the next
+- ALWAYS present the plan to the user and wait for explicit approval before starting implementation
 - For hard decisions that arise mid-pipeline, pause and call council-master before proceeding
 - Keep the user informed at each pipeline stage transition
