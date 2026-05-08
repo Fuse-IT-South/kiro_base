@@ -395,14 +395,11 @@ else
   SHELL_RC="${HOME}/.profile"
 fi
 
-ENV_VARS_SET=false
-
 add_env_var() {
   local key="$1" value="$2"
   if ! grep -q "^export ${key}=" "$SHELL_RC" 2>/dev/null; then
     echo "export ${key}=\"${value}\"" >> "$SHELL_RC"
     log_success "${key} added to ${SHELL_RC}"
-    ENV_VARS_SET=true
   else
     log_info "${key} already in ${SHELL_RC} — skipping"
   fi
@@ -1002,11 +999,9 @@ fi
 # ── Next Steps ────────────────────────────────────────────────────────────────
 log_section "Next Steps"
 
-if [[ "$ENV_VARS_SET" == "true" ]]; then
-  echo -e "  1. Reload your shell to pick up any new environment variables:"
-  echo -e "     ${BOLD}source ${SHELL_RC}${NC}"
-  log_blank
-fi
+echo -e "  1. Reload your shell to pick up any new environment variables:"
+echo -e "     ${BOLD}source ${SHELL_RC}${NC}"
+log_blank
 echo -e "  2. Install Kiro (if you haven't already):"
 echo -e "     IDE:  Download from ${BOLD}https://kiro.dev/downloads${NC}"
 echo -e "     CLI:  ${BOLD}curl -fsSL https://kiro.dev/install.sh | sh${NC}"
