@@ -402,6 +402,21 @@ if ($EnableAws) {
     }
 }
 
+# -- Clean Existing Installation ------------------------------------------------
+if (Test-Path $KiroHome) {
+    Write-Section "Existing Installation Detected"
+    Write-Info "Found existing Kiro configuration at $KiroHome\"
+    Write-Blank
+    if (Read-YesNo "Clear existing agents, MCP servers, skills, and steering files before installing?" "y") {
+        foreach ($item in @("$KiroHome\agents", "$KiroHome\settings\mcp.json", "$KiroHome\skills", "$KiroHome\steering")) {
+            if (Test-Path $item) { Remove-Item -Recurse -Force $item }
+        }
+        Write-Ok "Cleared existing configuration"
+    } else {
+        Write-Info "Keeping existing files -- new files will overwrite conflicts"
+    }
+}
+
 # -- Install Environment -------------------------------------------------------
 Write-Section "Installing Fuse IT Kiro Environment"
 

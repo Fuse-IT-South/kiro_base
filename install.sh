@@ -438,6 +438,20 @@ if [[ "$ENABLE_AWS" == true ]]; then
   fi
 fi
 
+# ── Clean Existing Installation ────────────────────────────────────────────────
+if [[ -d "$KIRO_HOME" ]]; then
+  log_section "Existing Installation Detected"
+  log_info "Found existing Kiro configuration at ${KIRO_HOME}/"
+  log_blank
+  if prompt_yesno "Clear existing agents, MCP servers, skills, and steering files before installing?" "y"; then
+    rm -rf "${KIRO_HOME}/agents" "${KIRO_HOME}/settings/mcp.json" \
+           "${KIRO_HOME}/skills" "${KIRO_HOME}/steering"
+    log_success "Cleared existing configuration"
+  else
+    log_info "Keeping existing files — new files will overwrite conflicts"
+  fi
+fi
+
 # ── Install Environment ───────────────────────────────────────────────────────
 log_section "Installing Fuse IT Kiro Environment"
 
