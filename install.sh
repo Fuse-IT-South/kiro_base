@@ -406,12 +406,6 @@ add_env_var() {
   export "${key}=${value}"
 }
 
-# Exa API Key (used by the research agent for web search)
-log_blank
-log_prompt "Exa API Key (used by the research agent for web search)"
-echo "  Get a free key at https://exa.ai — leave blank to configure later."
-read -rp "  EXA_API_KEY: " exa_key
-[[ -n "$exa_key" ]] && add_env_var "EXA_API_KEY" "$exa_key"
 
 # Figma API Token
 if [[ "$ENABLE_FIGMA" == true ]]; then
@@ -568,14 +562,6 @@ if [[ "$ENABLE_FIGMA" == true ]]; then
 fi
 
 # Remote MCP servers — no local install required
-# Exa: web search and code context (requires EXA_API_KEY)
-if [[ -n "${EXA_API_KEY:-}" ]]; then
-  MCP_ENTRIES+=("$(generate_remote_entry "exa" "https://mcp.exa.ai/mcp" "EXA_API_KEY")")
-  log_success "Exa remote MCP enabled"
-else
-  log_warning "Exa MCP skipped — EXA_API_KEY not set"
-fi
-
 # github-grep: GitHub code search (no auth required)
 MCP_ENTRIES+=("$(generate_remote_entry "github-grep" "https://mcp.grep.app")")
 

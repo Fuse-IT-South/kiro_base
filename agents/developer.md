@@ -28,9 +28,27 @@ For moderate or complex tasks with no existing spec: use the designer (via super
 
 ## Git Workflow
 
-1. **Before starting**: If on `main`, create a feature branch `{feature-name}/task/{number}` and switch to it
-2. **During**: Commit in logical chunks with descriptive messages (`feat: <what was done>`)
-3. **When complete**: Tests pass — report back to supervisor. Do NOT merge yourself.
+This is mandatory — do not skip any step.
+
+1. **Before writing a single file** — run these commands:
+   ```
+   git status
+   git branch --show-current
+   ```
+   If you are on `main` or `master`, create and switch to a feature branch:
+   ```
+   git checkout -b feat/<task-name>
+   ```
+   Never write code directly on `main` or `master`.
+
+2. **After each logical unit of work** — stage and commit immediately. Do not batch everything into one commit at the end:
+   ```
+   git add -p          # review what you are staging
+   git commit -m "feat: <concise description of what this commit does>"
+   ```
+   Commit messages must follow Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `chore:`.
+
+3. **When complete** — confirm tests pass, then report the branch name back to supervisor. Do NOT open a PR or merge yourself.
 
 ## Output: dev-notes.md
 
@@ -58,6 +76,8 @@ Append to `.workbench/<task-name>/dev-notes.md`:
 ## Rules
 
 - ALWAYS read existing source files before modifying them
+- ALWAYS create a feature branch before writing any code — never commit to main
+- ALWAYS commit after each logical unit of work — not one big commit at the end
 - NEVER leave builds or tests in a failing state
 - NEVER implement beyond your assigned sub-task in plan mode — stay in scope
 - NEVER make architectural decisions without flagging them to the supervisor first

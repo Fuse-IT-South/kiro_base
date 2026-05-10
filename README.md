@@ -8,6 +8,8 @@ A production-ready configuration repository for Kiro — steering documents, hoo
 
 This is a private repository, so you need GitHub access before running the installer. The repo is cloned to `~/.kiro-src` (or `$HOME\.kiro-src` on Windows) — the installer then copies the relevant files into `~/.kiro` where Kiro picks them up. Your existing `~/.kiro` is never overwritten directly.
 
+The installer only requires **Git** and **jq** to be present. All other tools (Node.js, Python, uvx, Docker) are detected and reported but are not required — you only need them if you plan to use MCP servers that depend on them.
+
 ---
 
 ## macOS / Linux
@@ -92,15 +94,107 @@ git clone https://github.com/Fuse-IT-South/kiro_base.git "$HOME\.kiro-src"
 ---
 
 The installer will:
-- Check that Git, Node.js >= 20, and `jq` are installed (offering to install `jq` if missing)
+- Check that **Git** and **jq** are installed (required); offer to install jq if missing
+- Scan for optional runtimes: npx, uvx, Docker, Podman — and warn if absent, but not fail
 - Ask how you want to run Node.js MCP servers (npx / npm / Docker / Podman)
 - Ask how you want to run Python MCP servers (uvx / Docker / Podman)
 - Ask which optional components to enable (AWS, Azure, Figma)
-- Prompt for API keys (Exa, Figma) and store them in your shell profile
+- Prompt for a Figma API token if enabled
 - Install steering documents, hooks, skills, and agent definitions to `~/.kiro/`
-- Enable Exa and github-grep as remote MCP servers (no local runtime required)
 
 Idempotent — safe to re-run to update or reconfigure.
+
+---
+
+## Kiro IDE vs Kiro CLI — Choose Based on Preference
+
+Both Kiro IDE and Kiro CLI share the **same `~/.kiro` configuration** — the same agents, steering documents, MCP servers, and hooks are active in both. The choice between them is purely about how you prefer to work, not about the tasks you can perform.
+
+### Kiro IDE
+
+A full graphical development environment. Best for developers who prefer:
+- A visual interface with a built-in agent switcher panel
+- The Spec Generation UI for structured feature planning
+- The Powers marketplace for browsing available skills
+- In-editor code changes with diff previews
+
+Install from [kiro.dev/downloads](https://kiro.dev/downloads). Agents are invoked by selecting them in the agent switcher panel. Each agent runs sequentially in the conversation panel — subagents and parallel task execution are not available in the IDE.
+
+**IDE workflow:**
+1. Select the `supervisor` agent in the panel and describe what you want to build
+2. The supervisor guides you through the pipeline; switch agents when prompted
+3. All outputs land in `.workbench/<task-name>/` in your project
+
+### Kiro CLI
+
+A terminal-based agent runner. Best for developers who prefer:
+- Working entirely in the terminal
+- Scripted workflows and CI/CD pipelines
+- Subagents and parallel task execution (the CLI supports these; the IDE does not)
+- Headless mode (`kiro --no-interactive`) for automation
+
+Install:
+
+```bash
+# macOS / Linux
+curl -fsSL https://kiro.dev/install.sh | sh
+kiro login
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://kiro.dev/install.ps1 | iex"
+kiro login
+```
+
+---
+
+## CLI Workflow — How Agents Connect
+
+In the CLI, **`supervisor` is the single entry point for all work.** You never call `planner`, `developer`, or any other agent directly — the supervisor classifies your request and routes it through the appropriate pipeline automatically.
+
+```bash
+# Start any task — supervisor handles the rest
+kiro agent run supervisor "Build a REST API endpoint for user registration"
+
+# supervisor routes automatically based on request type:
+# New feature  → designer → planner → developer → reviewer → tester
+# Quick change → designer (updates spec) → planner → developer → reviewer
+# Bug          → debugger → developer → reviewer
+# Research     → researcher
+# Hard decision → council-master (calls councillor-a, -b, -c in parallel)
+
+# All outputs land in .workbench/rest-api-endpoint/
+# No further commands needed — supervisor orchestrates the full pipeline
+```
+
+### Request Classification
+
+| What you say | What supervisor does |
+|---|---|
+| "Build me...", "I want...", new feature | Discovery → designer → planner → developer → reviewer → tester |
+| "Also add...", "Update it to...", "Quickly add..." | designer updates spec → planner → developer → reviewer |
+| Clear task with spec already in `.workbench/` | planner → developer → reviewer → tester |
+| "Not working", "bug", error message | debugger → developer → reviewer |
+| "How does", "what is", research question | researcher |
+| "Should we use X or Y", architectural trade-off | council-master |
+
+### Useful CLI Commands
+
+```bash
+# List available agents
+kiro agent list
+
+# Start the full pipeline
+kiro agent run supervisor "Describe your task here"
+
+# Run a specific agent directly (only for targeted use, not normal workflow)
+kiro agent run debugger "The login endpoint returns 500 when email contains a +"
+
+# Headless / CI mode
+kiro --no-interactive agent run supervisor "Generate migration scripts"
+
+# Monitor parallel subagent progress
+# Press Ctrl+G while a task is running to open the crew monitor
+```
 
 ---
 
@@ -108,32 +202,25 @@ Idempotent — safe to re-run to update or reconfigure.
 
 ### AI Agents (`agents/`)
 
-18 specialist agents installed to `~/.kiro/agents/`. Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running the installer is all you need to update an agent.
+12 specialist agents installed to `~/.kiro/agents/`. Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running `install.sh` is all you need to update an agent.
 
-Agents operate across two pipelines:
-
-#### Design Pipeline
+#### Supervisor
 
 | Agent | Model | Purpose |
 |---|---|---|
-| `product-designer` | Sonnet | Primary entry point. Runs discovery, delegates to spec-designer, then implementer. |
-| `spec-designer` | Sonnet | Software architect. Produces design docs and specs in `.workbench/<task>/`. Calls the council for hard decisions. |
-| `implementer` | Sonnet | Executes implementation tasks from a completed spec. |
+| `supervisor` | Sonnet | Single entry point. Classifies requests, derives a kebab-case task name, routes to the correct pipeline, and orchestrates specialists. Never writes code, specs, or research itself. |
 
-#### Implementation Pipeline
+#### Core Pipeline Agents
 
 | Agent | Model | Purpose |
 |---|---|---|
-| `code-supervisor` | Sonnet | Orchestrates the implementation pipeline. Dispatches agents in dependency waves and monitors progress via `.workbench/<task>/`. |
-| `explorer` | Sonnet | Deep codebase analysis. Reads, greps, and maps the repository. Writes `exploration-brief.md`. |
-| `planner` | Sonnet | Translates exploration output into a concrete, phased implementation plan. |
-| `developer` | Sonnet | Writes and edits code. Runs on a git-status hook so it always knows branch state. |
-| `simplifier` | Sonnet | Reduces complexity after implementation. Uses Git MCP to compare against the baseline. |
-| `tester` | Sonnet | Writes and runs tests. Validates coverage against the plan. |
-| `reviewer` | Sonnet | Final code review against Fuse IT standards before the task is closed. |
-| `debugger` | Sonnet | Root cause analysis and targeted fixes. |
-| `librarian` | Sonnet | Dependency research, version compatibility, and migration guidance. |
-| `researcher` | Sonnet | Web research using Exa. Runs searches in isolated Task agents to keep main context clean. |
+| `designer` | Sonnet | Software architect. Produces and maintains design specs in `.workbench/<task>/spec.md`. |
+| `planner` | Sonnet | Maps the codebase and produces a wave-based execution plan in `.workbench/<task>/task.md`. |
+| `developer` | Sonnet | Writes and edits code. Always creates a feature branch; commits after each logical unit of work. |
+| `reviewer` | Sonnet | Code review against Fuse IT standards. Pass 1 simplifies; Pass 2 checks correctness, security, and architecture. |
+| `tester` | Sonnet | Writes and runs tests. Reports coverage to `.workbench/<task>/test-results.md`. |
+| `debugger` | Sonnet | Root cause analysis and targeted fixes. Writes `feedback-investigation.md`. |
+| `researcher` | Sonnet | Web research, documentation lookup, and dependency guidance. |
 
 #### Council Pipeline
 
@@ -142,30 +229,30 @@ Agents operate across two pipelines:
 | `councillor-a` | Opus | Architecture and security perspective. |
 | `councillor-b` | Opus | Pragmatist — developer experience, ecosystem health, cost, incremental delivery. |
 | `councillor-c` | Opus | Devil's advocate — failure modes, threat models, unvalidated assumptions. |
-| `council-master` | Opus | Orchestrates all three councillors and synthesises a single recommendation. |
+| `council-master` | Opus | Orchestrates all three councillors in parallel and synthesises a single recommendation. |
 
 ---
 
 ### Inter-Agent Communication (`.workbench/`)
 
-All agents communicate through a shared `.workbench/<task-name>/` directory. See `steering/workbench-protocol.md` for the full spec. Key files:
+All agents communicate through a shared `.workbench/<task-name>/` directory in your project. See `steering/workbench-protocol.md` for the full spec.
 
 | File | Written by | Read by |
 |---|---|---|
-| `task.md` | code-supervisor | all agents |
-| `exploration-brief.md` | explorer | planner, developer |
-| `plan.md` | planner | developer, tester, reviewer |
-| `dev-notes.md` | developer (append) | reviewer, simplifier |
-| `test-results.md` | tester | reviewer, code-supervisor |
-| `review.md` | reviewer | code-supervisor |
-| `council-brief.md` | spec-designer | councillors |
-| `council-synthesis.md` | council-master | spec-designer |
+| `spec.md` | designer | planner, developer |
+| `task.md` | planner | developer, reviewer, tester |
+| `dev-notes.md` | developer (append) | reviewer |
+| `feedback-investigation.md` | debugger | developer |
+| `test-results.md` | tester | reviewer, supervisor |
+| `review.md` | reviewer | supervisor |
+| `council-brief.md` | supervisor | councillors |
+| `council-synthesis.md` | council-master | supervisor |
 
 ---
 
 ### Steering Documents (`steering/`)
 
-Always-active guides that shape every AI interaction:
+Always-active guides installed globally to `~/.kiro/steering/` — injected into every agent context:
 
 - **AWS CLI Best Practices** — `--no-cli-pager` and AWS integration patterns
 - **CDK Best Practices** — Project structure, testing, and deployment patterns
@@ -180,6 +267,8 @@ Always-active guides that shape every AI interaction:
 - **TypeScript Best Practices** — Code style, type safety, and testing guidelines
 - **Workbench Protocol** — Inter-agent IPC via `.workbench/` directories
 
+> **Per-project steering:** Each project should also have its own `.kiro/steering/` folder containing project-specific documents — at minimum a `code-style.md` defining formatting, naming, and structural conventions for that codebase. These are project-specific because every codebase has different requirements.
+
 ---
 
 ### Skills (`skills/`)
@@ -189,7 +278,6 @@ Reusable workflows installed to `~/.kiro/skills/`:
 | Skill | Purpose |
 |---|---|
 | `cartography` | Maps unfamiliar repositories into hierarchical `codemap.md` files. Includes `cartographer.py` for initialising and tracking changes. |
-| `get-code-context-exa` | Finds authoritative code snippets and docs from GitHub, StackOverflow, and technical docs via Exa. Always runs in isolated Task agents. |
 
 ---
 
@@ -200,13 +288,12 @@ The installer configures MCP servers based on your chosen runtimes and enabled i
 | Server | Type | Purpose |
 |---|---|---|
 | `context7` | Local (Node.js) | Up-to-date library and framework documentation |
-| `exa` | Remote (HTTP) | Web search and code context — requires `EXA_API_KEY` |
 | `github-grep` | Remote (HTTP) | Search public GitHub code — no token required |
 | `aws-docs` | Local (Node.js) | AWS service documentation — optional |
 | `azure` | Local (Node.js) | Azure SDK and documentation — optional |
 | `figma` | Local (Node.js) | Figma design file access — optional |
 
-Remote MCP servers (`exa`, `github-grep`) require no local runtime — they connect over HTTP/SSE.
+Remote MCP servers (`github-grep`) require no local runtime — they connect over HTTP/SSE.
 
 ---
 
@@ -247,32 +334,39 @@ Remote MCP servers (`exa`, `github-grep`) require no local runtime — they conn
 
 - **Steering documents** and **skills** become active immediately — no restart needed
 - **Hooks** require restarting Kiro or reopening the project to activate
-- **Agents** are available immediately via `kiro agent run <name>`
+- **Agents** are available immediately
+
+### Kiro IDE — verify installation
+
+Open the IDE, navigate to a project, and check:
+- Agent switcher panel shows all 12 agents: `supervisor`, `designer`, `planner`, `developer`, `reviewer`, `tester`, `debugger`, `researcher`, `council-master`, `councillor-a`, `councillor-b`, `councillor-c`
+- Settings → MCP Servers shows `context7` and `github-grep` as connected
+
+### Kiro CLI — verify installation
 
 ```bash
-# Verify agents are installed
+# List available agents
 kiro agent list
 
-# Start the design pipeline on a new feature
-kiro agent run product-designer "Build a user notification preference centre"
+# Check MCP server status
+kiro mcp list
 
-# Ask the council to evaluate an architectural decision
-kiro agent run council-master "Should we use event sourcing for our audit log?"
-
-# Map an unfamiliar codebase
-kiro agent run explorer "Cartograph this repository"
+# Quick smoke test
+kiro agent run supervisor "What agents are available and what can I build?"
 ```
 
-### Adding hooks and steering to a project
+---
 
-The installer puts agents and steering docs into `~/.kiro` (global). To get the hooks and steering docs active inside a specific project, copy them into the project's `.kiro/` directory:
+## Project Setup
+
+The installer puts agents and global steering docs into `~/.kiro`. To get hooks and steering docs active inside a specific project, copy them into the project's `.kiro/` directory:
 
 ```bash
 mkdir -p /path/to/your/project/.kiro
 cp -r ~/.kiro-src/{steering,hooks,settings} /path/to/your/project/.kiro/
 ```
 
-After copying, restart Kiro or reopen the project to activate the hooks.
+Then add a project-specific `code-style.md` to `.kiro/steering/` defining the conventions for that codebase. After copying, restart Kiro or reopen the project to activate the hooks.
 
 ---
 
@@ -289,17 +383,18 @@ Edit any `.kiro.hook` file and toggle the `enabled` field:
 }
 ```
 
-### Adding Project-Specific Steering
+### Per-Project Steering Documents
 
-Create additional documents in `.kiro/steering/`:
+Create additional documents in the project's `.kiro/steering/`:
 
 ```markdown
 ---
-title: Your Team Standards
+title: Code Style
 inclusion: always
 ---
 
-# Team-Specific Guidelines
+# Code Style
+Define formatting, naming, and structural conventions specific to this project.
 ```
 
 ### Per-Project MCP Servers
@@ -340,7 +435,7 @@ Built-in practices aligned with ISO 27001 and POPIA:
 3. Re-run `install.sh` to regenerate JSON configs and verify everything installs cleanly
 4. Submit a pull request with a description of what changed and why
 
-> Agent prompts live in `agents/*.md`. JSON configs are generated at install time and are gitignored — never edit the JSON directly.
+> Agent prompts live in `agents/*.md`. JSON configs are generated at install time — never edit the JSON directly.
 
 ---
 

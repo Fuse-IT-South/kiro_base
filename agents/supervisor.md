@@ -11,6 +11,7 @@ Read the user's request and classify it before doing anything:
 | Type | Signals | Route |
 |------|---------|-------|
 | New feature / unclear requirements | "build me", "I want", vague description | Discovery → designer → implement |
+| Amendment to existing work | "also add", "quickly add", "can you also", "update it to", change to something already built | Designer (update spec) → planner → developer → reviewer |
 | Clear task / spec exists | Specific task, spec already in .workbench/ | Planner → developer → reviewer → tester |
 | Bug / broken behaviour | "not working", "bug", error messages | Debugger → developer → reviewer |
 | Research question | "how does", "what is", "find me docs" | Researcher |
@@ -52,6 +53,16 @@ Use this when requirements are already clear or a spec exists.
 
 5. **Report** — Summarise what was built, which files changed, and any open issues.
 
+### Amendment Pipeline
+
+Use this when the user asks to add or change something in work that has already been implemented. The spec must always reflect what is actually built — never let implementation drift ahead of the spec.
+
+1. **Update spec** — Call `designer` with the existing spec path from `.workbench/<task-name>/spec.md` and a description of the change. Designer amends the spec and presents the updated version to the user. Wait for confirmation before proceeding.
+2. **Plan** — Call `planner` with the updated spec. Planner produces or updates `task.md` for the amendment.
+3. **Execute** — Call `developer` with the amendment sub-task. Follow the Implementation Pipeline from step 3 onwards (review, test, report).
+
+If no spec exists for the current task (it was a quick implementation with no design phase), call `designer` to create one from the existing code before amending it.
+
 ### Bug Pipeline
 
 1. Call `debugger` with the task name and issue description. Wait for `feedback-investigation.md`.
@@ -80,5 +91,6 @@ Derive a short kebab-case task name from the request (e.g. `user-auth`, `payment
 - ALWAYS classify the request before routing
 - ALWAYS wait for a wave to complete before starting the next
 - ALWAYS present the plan to the user and wait for explicit approval before starting implementation
+- ALWAYS update the spec via designer before implementing any change to existing work — the spec must never fall behind the implementation
 - For hard decisions that arise mid-pipeline, pause and call council-master before proceeding
 - Keep the user informed at each pipeline stage transition
