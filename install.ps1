@@ -373,11 +373,6 @@ function Set-EnvPersistent {
     Write-Ok "$Key saved to user environment variables"
 }
 
-Write-Blank
-Write-Host "? Exa API Key (used by the research agent for web search)" -ForegroundColor Yellow
-Write-Host "  Get a free key at https://exa.ai -- leave blank to configure later."
-$exaKey = Read-Host "  EXA_API_KEY"
-if ($exaKey) { Set-EnvPersistent "EXA_API_KEY" $exaKey }
 
 if ($EnableFigma) {
     Write-Blank
@@ -533,13 +528,7 @@ if ($EnableAws)   { $mcpServers["aws-docs"] = New-McpServer -Runner $NodeRunner 
 if ($EnableAzure) { $mcpServers["azure"]    = New-McpServer -Runner $NodeRunner   -Package "@azure/mcp@latest" -ExtraArgs @("server", "start") -DockerImage "mcr.microsoft.com/azure-sdk/azure-mcp" }
 if ($EnableFigma) { $mcpServers["figma"]    = New-McpServer -Runner $NodeRunner   -Package "figma-developer-mcp" -ExtraArgs @("--stdio") }
 
-$resolvedExaKey = if ($exaKey) { $exaKey } else { [System.Environment]::GetEnvironmentVariable("EXA_API_KEY") }
-if ($resolvedExaKey) {
-    $mcpServers["exa"] = New-RemoteMcpServer -Url "https://mcp.exa.ai/mcp" -ApiKey $resolvedExaKey
-    Write-Ok "Exa remote MCP enabled"
-} else {
-    Write-Warn "Exa MCP skipped -- EXA_API_KEY not set (configure later by re-running the installer)"
-}
+
 $mcpServers["github-grep"] = New-RemoteMcpServer -Url "https://mcp.grep.app"
 Write-Ok "github-grep remote MCP enabled"
 
