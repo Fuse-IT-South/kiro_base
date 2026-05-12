@@ -518,7 +518,7 @@ function New-McpServer {
         { $_ -in "docker","podman" } {
             return @{
                 command     = $effectiveRunner
-                args        = @("run", "--rm", "-i", $DockerImage)
+                args        = @("run", "--rm", "-i", "--init", $DockerImage)
                 env         = @{ FASTMCP_LOG_LEVEL = "ERROR" }
                 disabled    = $false
                 autoApprove = @()
