@@ -540,7 +540,7 @@ generate_server_entry() {
         "$name" "$args_json"
       ;;
     docker|podman)
-      printf '    "%s": {\n      "command": "%s",\n      "args": ["run", "--rm", "-i", "%s"],\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
+      printf '    "%s": {\n      "command": "%s",\n      "args": ["run", "--rm", "-i", "--init", "%s"],\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
         "$name" "$effective_runner" "$docker_image"
       ;;
   esac
