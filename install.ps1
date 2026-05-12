@@ -587,7 +587,7 @@ if (New-AgentJson "supervisor" @{
     allowedTools   = @("fs_read","fs_write","grep","glob","subagent")
     hooks          = @{}
     mcpServers     = @{}
-    useLegacyMcpJson = $false
+    useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
@@ -600,7 +600,7 @@ if (New-AgentJson "designer" @{
     allowedTools   = @("web_search","web_fetch","fs_read","fs_write","subagent","grep","glob")
     hooks          = @{}
     mcpServers     = @{}
-    useLegacyMcpJson = $false
+    useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
@@ -615,7 +615,7 @@ if (New-AgentJson "council-master" @{
     allowedTools   = @("fs_read","fs_write","grep","glob")
     hooks          = @{}
     mcpServers     = @{}
-    useLegacyMcpJson = $false
+    useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
@@ -628,7 +628,7 @@ if (New-AgentJson "councillor-a" @{
     allowedTools   = @("fs_read","grep","glob")
     hooks          = @{}
     mcpServers     = @{}
-    useLegacyMcpJson = $false
+    useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
 }) { $AgentCount++ }
 
@@ -641,7 +641,7 @@ if (New-AgentJson "councillor-b" @{
     allowedTools   = @("fs_read","grep","glob")
     hooks          = @{}
     mcpServers     = @{}
-    useLegacyMcpJson = $false
+    useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
 }) { $AgentCount++ }
 
@@ -654,7 +654,7 @@ if (New-AgentJson "councillor-c" @{
     allowedTools   = @("fs_read","grep","glob")
     hooks          = @{}
     mcpServers     = @{}
-    useLegacyMcpJson = $false
+    useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
 }) { $AgentCount++ }
 
@@ -669,7 +669,7 @@ if (New-AgentJson "planner" @{
     allowedTools   = @("fs_read","shell","grep","glob","web_search","web_fetch")
     hooks          = @{}
     mcpServers     = @{}
-    useLegacyMcpJson = $false
+    useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
@@ -682,7 +682,7 @@ if (New-AgentJson "developer" @{
     allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch")
     hooks          = @{ agentSpawn = @(@{ command = "git status --short && echo '---' && git branch --show-current" }) }
     mcpServers     = @{}
-    useLegacyMcpJson = $false
+    useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
@@ -695,7 +695,7 @@ if (New-AgentJson "reviewer" @{
     allowedTools   = @("fs_read","fs_write","shell","grep","glob")
     hooks          = @{}
     mcpServers     = @{}
-    useLegacyMcpJson = $false
+    useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
@@ -708,7 +708,7 @@ if (New-AgentJson "tester" @{
     allowedTools   = @("fs_read","fs_write","shell","grep","glob")
     hooks          = @{}
     mcpServers     = @{}
-    useLegacyMcpJson = $false
+    useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
@@ -721,7 +721,7 @@ if (New-AgentJson "debugger" @{
     allowedTools   = @("fs_read","shell","grep","glob")
     hooks          = @{}
     mcpServers     = @{}
-    useLegacyMcpJson = $false
+    useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
@@ -734,7 +734,7 @@ if (New-AgentJson "researcher" @{
     allowedTools   = @("fs_read","fs_write","web_search","web_fetch","grep","glob")
     hooks          = @{}
     mcpServers     = @{}
-    useLegacyMcpJson = $false
+    useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 

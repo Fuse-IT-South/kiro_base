@@ -628,7 +628,7 @@ generate_agent "supervisor" '{
   "allowedTools": ["fs_read","fs_write","grep","glob","subagent"],
   "hooks": {},
   "mcpServers": {},
-  "useLegacyMcpJson": false,
+  "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md",
@@ -647,7 +647,7 @@ generate_agent "designer" '{
   "allowedTools": ["web_search","web_fetch","fs_read","fs_write","subagent","grep","glob"],
   "hooks": {},
   "mcpServers": {},
-  "useLegacyMcpJson": false,
+  "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md",
@@ -667,7 +667,7 @@ generate_agent "council-master" '{
   "allowedTools": ["fs_read","fs_write","grep","glob"],
   "hooks": {},
   "mcpServers": {},
-  "useLegacyMcpJson": false,
+  "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md",
@@ -685,7 +685,7 @@ generate_agent "councillor-a" '{
   "allowedTools": ["fs_read","grep","glob"],
   "hooks": {},
   "mcpServers": {},
-  "useLegacyMcpJson": false,
+  "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md"
@@ -701,7 +701,7 @@ generate_agent "councillor-b" '{
   "allowedTools": ["fs_read","grep","glob"],
   "hooks": {},
   "mcpServers": {},
-  "useLegacyMcpJson": false,
+  "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md"
@@ -717,7 +717,7 @@ generate_agent "councillor-c" '{
   "allowedTools": ["fs_read","grep","glob"],
   "hooks": {},
   "mcpServers": {},
-  "useLegacyMcpJson": false,
+  "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md"
@@ -735,7 +735,7 @@ generate_agent "planner" '{
   "allowedTools": ["fs_read","shell","grep","glob","web_search","web_fetch"],
   "hooks": {},
   "mcpServers": {},
-  "useLegacyMcpJson": false,
+  "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md",
@@ -755,7 +755,7 @@ generate_agent "developer" '{
     "agentSpawn": [{"command": "git status --short && echo '"'"'---'"'"' && git branch --show-current"}]
   },
   "mcpServers": {},
-  "useLegacyMcpJson": false,
+  "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md",
@@ -773,7 +773,7 @@ generate_agent "reviewer" '{
   "allowedTools": ["fs_read","fs_write","shell","grep","glob"],
   "hooks": {},
   "mcpServers": {},
-  "useLegacyMcpJson": false,
+  "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md",
@@ -791,7 +791,7 @@ generate_agent "tester" '{
   "allowedTools": ["fs_read","fs_write","shell","grep","glob"],
   "hooks": {},
   "mcpServers": {},
-  "useLegacyMcpJson": false,
+  "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md",
@@ -809,7 +809,7 @@ generate_agent "debugger" '{
   "allowedTools": ["fs_read","shell","grep","glob"],
   "hooks": {},
   "mcpServers": {},
-  "useLegacyMcpJson": false,
+  "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md",
@@ -827,7 +827,7 @@ generate_agent "researcher" '{
   "allowedTools": ["fs_read","fs_write","web_search","web_fetch","grep","glob"],
   "hooks": {},
   "mcpServers": {},
-  "useLegacyMcpJson": false,
+  "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
     "file://.kiro/steering/**/*.md",
