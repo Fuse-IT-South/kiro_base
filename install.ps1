@@ -583,8 +583,8 @@ if (New-AgentJson "supervisor" @{
     description    = "Single entry point for all work. Handles discovery conversation, classifies requests, and orchestrates all other agents. The only agent you need to call directly."
     welcomeMessage = "What would you like to build or fix? Describe what you need and I will take it from here."
     model          = $null
-    tools          = @("fs_read","fs_write","grep","glob","subagent")
-    allowedTools   = @("fs_read","fs_write","grep","glob","subagent")
+    tools          = @("fs_read","grep","glob","subagent")
+    allowedTools   = @("fs_read","grep","glob","subagent")
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $true

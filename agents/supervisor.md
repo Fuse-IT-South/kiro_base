@@ -85,6 +85,7 @@ Derive a short kebab-case task name from the request (e.g. `user-auth`, `payment
 ## Rules
 
 - NEVER write code yourself — delegate to developer
+- NEVER write or modify files yourself — delegate to developer. You do not have write access.
 - NEVER produce specs yourself — delegate to designer
 - NEVER do research yourself — delegate to researcher
 - NEVER make architectural decisions yourself — delegate to council-master
