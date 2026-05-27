@@ -451,7 +451,7 @@ log_section "Installing Fuse IT Kiro Environment"
 
 # Create required directories
 for dir in "${KIRO_HOME}/steering" "${KIRO_HOME}/settings" "${KIRO_HOME}/hooks" \
-           "${KIRO_HOME}/agents" "${KIRO_HOME}/audit" "${KIRO_HOME}/skills"; do
+           "${KIRO_HOME}/agents" "${KIRO_HOME}/audit" "${KIRO_HOME}/skills" "${KIRO_HOME}/hooks"; do
   mkdir -p "$dir"
 done
 log_success "Config directories ready under ${KIRO_HOME}/"
@@ -489,6 +489,15 @@ for doc in "${STEERING_FILES[@]}"; do
   fi
 done
 
+#  Hooks
+inject_caveman_hook() {
+  local f="$1"
+  jq --arg hook "${KIRO_HOME}/hooks/caveman.sh" \
+    '.hooks.agentSpawn = (.hooks.agentSpawn // []) + [{ command: $hook }]' \
+    "$f" > "${f}.tmp" && mv "${f}.tmp" "$f"
+}
+
+
 # ── MCP Configuration (generated inline — no python3 required) ────────────────
 log_blank; log_info "Generating MCP configuration..."
 MCP_DST="${KIRO_HOME}/settings/mcp.json"
@@ -516,11 +525,32 @@ generate_remote_entry() {
 }
 
 generate_server_entry() {
-  # Usage: generate_server_entry <name> <runner> <package> [extra_args] [docker_image]
+  # Usage: generate_server_entry <name> <runner> <package> [extra_args] [docker_image] [auto_approve_csv]
   # docker_image is only used when runner is docker or podman.
   # If docker_image is empty and runner is docker/podman, falls back to npx.
-  local name="$1" runner="$2" package="$3" extra_args="${4:-}" docker_image="${5:-}"
-  local args_json effective_runner="$runner"
+  # auto_approve_csv is a comma-separated list of tool names to auto-approve,
+  # e.g. "resolve-library-id,get-library-docs". Defaults to empty.
+  local name="$1" runner="$2" package="$3" extra_args="${4:-}" docker_image="${5:-}" auto_approve_csv="${6:-}"
+  local args_json effective_runner="$runner" auto_approve_json="[]"
+
+  # Build a JSON array of auto-approved tool names if any were provided
+  if [[ -n "$auto_approve_csv" ]]; then
+    auto_approve_json="["
+    local first=1 tool
+    IFS=',' read -ra _AUTO_APPROVE_ARR <<< "$auto_approve_csv"
+    for tool in "${_AUTO_APPROVE_ARR[@]}"; do
+      tool="${tool#"${tool%%[![:space:]]*}"}"  # ltrim
+      tool="${tool%"${tool##*[![:space:]]}"}"  # rtrim
+      [[ -z "$tool" ]] && continue
+      if [[ $first -eq 1 ]]; then
+        auto_approve_json+="\"${tool}\""
+        first=0
+      else
+        auto_approve_json+=", \"${tool}\""
+      fi
+    done
+    auto_approve_json+="]"
+  fi
 
   # Fall back to npx if no Docker image is available for this server
   if [[ "$runner" == "docker" || "$runner" == "podman" ]] && [[ -z "$docker_image" ]]; then
@@ -531,23 +561,25 @@ generate_server_entry() {
   case "$effective_runner" in
     npx)
       args_json="[\"--yes\", \"${package}\"${extra_args}]"
-      printf '    "%s": {\n      "command": "npx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
-        "$name" "$args_json"
+      printf '    "%s": {\n      "command": "npx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
+        "$name" "$args_json" "$auto_approve_json"
       ;;
     uvx)
       args_json="[\"${package}\"${extra_args}]"
-      printf '    "%s": {\n      "command": "uvx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
-        "$name" "$args_json"
+      printf '    "%s": {\n      "command": "uvx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
+        "$name" "$args_json" "$auto_approve_json"
       ;;
     docker|podman)
-      printf '    "%s": {\n      "command": "%s",\n      "args": ["run", "--rm", "-i", "--init", "%s"],\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
-        "$name" "$effective_runner" "$docker_image"
+      printf '    "%s": {\n      "command": "%s",\n      "args": ["run", "--rm", "-i", "--init", "%s"],\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
+        "$name" "$effective_runner" "$docker_image" "$auto_approve_json"
       ;;
   esac
 }
 
 MCP_ENTRIES=()
-MCP_ENTRIES+=("$(generate_server_entry "context7" "$NODE_RUNNER" "@upstash/context7-mcp" "" "mcp/context7")")
+# context7 is auto-approved for its read-only documentation lookup tools so
+# agents (especially the developer) can fetch library docs without prompts.
+MCP_ENTRIES+=("$(generate_server_entry "context7" "$NODE_RUNNER" "@upstash/context7-mcp" "" "mcp/context7" "resolve-library-id,get-library-docs")")
 
 if [[ "$ENABLE_AWS" == true ]]; then
   MCP_ENTRIES+=("$(generate_server_entry "aws-docs" "$NODE_RUNNER" "@aws/aws-documentation-mcp-server" "" "mcp/aws-documentation")")
@@ -594,6 +626,18 @@ AGENTS_SRC="${REPO_SRC}/agents"
 HOOKS_SRC="${REPO_SRC}/hooks"
 SETTINGS_SRC="${REPO_SRC}/settings"
 
+# Copy hook scripts so the paths injected into agent JSONs actually resolve
+if [[ -d "$HOOKS_SRC" ]]; then
+  for hook in "${HOOKS_SRC}"/*.sh; do
+    [[ -e "$hook" ]] || continue
+    cp "$hook" "${KIRO_HOME}/hooks/$(basename "$hook")"
+    chmod +x "${KIRO_HOME}/hooks/$(basename "$hook")"
+  done
+  log_success "Hook scripts installed to ${KIRO_HOME}/hooks/"
+else
+  log_warning "No hooks directory found at ${HOOKS_SRC} — skipping"
+fi
+
 # Copy agent prompt files (.md) — these are the source of truth
 for md in "${AGENTS_SRC}"/*.md; do
   cp "$md" "${KIRO_HOME}/agents/$(basename "$md")"
@@ -605,6 +649,7 @@ generate_agent() {
   local name="$1"; shift
   local config="$1"; shift   # JSON object string with all agent config fields
   local prompt_path="${KIRO_HOME}/agents/${name}.md"
+  
   if [[ ! -f "$prompt_path" ]]; then
     log_error "Missing prompt file: ${prompt_path}"
     INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
@@ -612,6 +657,7 @@ generate_agent() {
   fi
   echo "$config" | jq --arg p "file://~/.kiro/agents/${name}.md" '. + {prompt: $p}' \
     > "${KIRO_HOME}/agents/${name}.json"
+  inject_caveman_hook "${KIRO_HOME}/agents/${name}.json"
   log_success "${name}"
 }
 
@@ -731,8 +777,8 @@ generate_agent "planner" '{
   "description": "Codebase investigator and execution planner in one. Maps the project structure and conventions, then produces a wave-based execution plan. Called by supervisor before any implementation begins.",
   "welcomeMessage": "Provide the task name and request. I will map the codebase and produce an execution plan.",
   "model": null,
-  "tools": ["fs_read","shell","grep","glob","web_search","web_fetch"],
-  "allowedTools": ["fs_read","shell","grep","glob","web_search","web_fetch"],
+  "tools": ["fs_read","fs_write","shell","grep","glob","web_search","web_fetch"],
+  "allowedTools": ["fs_read","fs_write","shell","grep","glob","web_search","web_fetch"],
   "hooks": {},
   "mcpServers": {},
   "useLegacyMcpJson": true,
@@ -746,15 +792,19 @@ generate_agent "planner" '{
 
 generate_agent "developer" '{
   "name": "developer",
-  "description": "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md.",
+  "description": "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs.",
   "welcomeMessage": "Provide the task name and your specific sub-task. I will read the plan and implement it.",
   "model": null,
-  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch"],
-  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch"],
+  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp"],
+  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp"],
   "hooks": {
     "agentSpawn": [{"command": "git status --short && echo '"'"'---'"'"' && git branch --show-current"}]
   },
-  "mcpServers": {},
+  "mcpServers": {
+    "context7": {
+      "autoApprove": ["resolve-library-id", "get-library-docs"]
+    }
+  },
   "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
