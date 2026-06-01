@@ -730,10 +730,10 @@ if (New-AgentJson "developer" @{
     description    = "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs."
     welcomeMessage = "Provide the task name and your specific sub-task. I will read the plan and implement it."
     model          = "claude-sonnet-4.6"
-    tools          = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp")
-    allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp")
+    tools          = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7")
+    allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7")
     hooks          = @{ agentSpawn = @(@{ command = "git status --short && echo '---' && git branch --show-current" }) }
-    mcpServers     = @{ context7 = @{ autoApprove = @("resolve-library-id","get-library-docs") } }
+    mcpServers     = @{}
     useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
@@ -746,13 +746,10 @@ if ($EnableDart) {
         description    = "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code -- Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs."
         welcomeMessage = "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it."
         model          = "claude-sonnet-4.6"
-        tools          = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp")
-        allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp")
+        tools          = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7")
+        allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7")
         hooks          = @{ agentSpawn = @(@{ command = "git status --short && echo '---' && git branch --show-current" }) }
-        mcpServers     = @{
-            dart     = @{ autoApprove = @("add_roots","create_project","pub","analyze_files","read_package_uris","remove_roots","run_tests","resolve_workspace_symbol","list_devices","launch_app","connect_dart_tooling_daemon","list_running_apps","get_runtime_errors","hot_restart","stop_app","get_app_logs","pub_dev_search","hover") }
-            context7 = @{ autoApprove = @("resolve-library-id","get-library-docs") }
-        }
+        mcpServers     = @{}
         useLegacyMcpJson = $true
         resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
     }) { $AgentCount++ }
