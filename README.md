@@ -202,7 +202,7 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 
 ### AI Agents (`agents/`)
 
-12 specialist agents installed to `~/.kiro/agents/`. Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running `install.sh` is all you need to update an agent.
+12 specialist agents installed to `~/.kiro/agents/` (13 when Dart tooling is enabled). Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running `install.sh` is all you need to update an agent.
 
 #### Supervisor
 
@@ -217,6 +217,7 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 | `designer` | Sonnet | Software architect. Produces and maintains design specs in `.workbench/<task>/spec.md`. |
 | `planner` | Sonnet | Maps the codebase and produces a wave-based execution plan in `.workbench/<task>/task.md`. |
 | `developer` | Sonnet | Writes and edits code. Always creates a feature branch; commits after each logical unit of work. |
+| `dart-developer` | Sonnet | Dart/Flutter specialist (optional — installed only with Dart tooling). Same workflow as `developer`, plus the Dart MCP server for analysis, testing, pub.dev search, and running apps. |
 | `reviewer` | Sonnet | Code review against Fuse IT standards. Pass 1 simplifies; Pass 2 checks correctness, security, and architecture. |
 | `tester` | Sonnet | Writes and runs tests. Reports coverage to `.workbench/<task>/test-results.md`. |
 | `debugger` | Sonnet | Root cause analysis and targeted fixes. Writes `feedback-investigation.md`. |
@@ -340,7 +341,7 @@ Remote MCP servers (`github-grep`) require no local runtime — they connect ove
 
 Open the IDE, navigate to a project, and check:
 - Agent switcher panel shows all 12 agents: `supervisor`, `designer`, `planner`, `developer`, `reviewer`, `tester`, `debugger`, `researcher`, `council-master`, `councillor-a`, `councillor-b`, `councillor-c`
-- Settings → MCP Servers shows `context7` and `github-grep` as connected
+- Settings → MCP Servers shows `context7` and `github-grep` as connected (plus `dart` when Dart tooling is enabled)
 
 ### Kiro CLI — verify installation
 

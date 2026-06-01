@@ -361,6 +361,7 @@ function Read-YesNo {
 $EnableAws    = Read-YesNo "Enable AWS tooling? (aws-documentation MCP server)" "n"
 $EnableAzure  = Read-YesNo "Enable Azure tooling? (azure-mcp)" "n"
 $EnableFigma  = Read-YesNo "Enable Figma integration? (figma-developer-mcp)" "n"
+$EnableDart   = Read-YesNo "Enable Dart/Flutter tooling? (dart MCP server + dart-developer agent)" "n"
 
 
 # -- API Keys ------------------------------------------------------------------
@@ -463,21 +464,21 @@ if (Test-Path $McpDst) {
 
 function New-RemoteMcpServer {
     # Produces a remote (HTTP/SSE) MCP server entry.
-    param([string]$Url, [string]$ApiKey = "")
+    param([string]$Url, [string]$ApiKey = "", [string[]]$AutoApprove = @())
     if ($ApiKey) {
         return [ordered]@{
             type        = "remote"
             url         = $Url
             headers     = @{ "x-api-key" = $ApiKey }
             disabled    = $false
-            autoApprove = @()
+            autoApprove = $AutoApprove
         }
     } else {
         return [ordered]@{
             type        = "remote"
             url         = $Url
             disabled    = $false
-            autoApprove = @()
+            autoApprove = $AutoApprove
         }
     }
 }
@@ -485,7 +486,8 @@ function New-RemoteMcpServer {
 function New-McpServer {
     # DockerImage is only used when Runner is docker or podman.
     # If DockerImage is empty and Runner is docker/podman, falls back to npx.
-    param([string]$Runner, [string]$Package, [string[]]$ExtraArgs = @(), [string]$DockerImage = "")
+    # AutoApprove is a list of tool names to auto-approve for this server.
+    param([string]$Runner, [string]$Package, [string[]]$ExtraArgs = @(), [string]$DockerImage = "", [string[]]$AutoApprove = @())
     $effectiveRunner = $Runner
     if ($Runner -in "docker","podman" -and $DockerImage -eq "") {
         Write-Warn "${Package}: no Docker image available, falling back to npx"
@@ -498,7 +500,7 @@ function New-McpServer {
                 args        = @("--yes", $Package) + $ExtraArgs
                 env         = @{ FASTMCP_LOG_LEVEL = "ERROR" }
                 disabled    = $false
-                autoApprove = @()
+                autoApprove = $AutoApprove
             }
         }
         "uvx" {
@@ -507,7 +509,7 @@ function New-McpServer {
                 args        = @($Package) + $ExtraArgs
                 env         = @{ FASTMCP_LOG_LEVEL = "ERROR" }
                 disabled    = $false
-                autoApprove = @()
+                autoApprove = $AutoApprove
             }
         }
         { $_ -in "docker","podman" } {
@@ -516,17 +518,38 @@ function New-McpServer {
                 args        = @("run", "--rm", "-i", "--init", $DockerImage)
                 env         = @{ FASTMCP_LOG_LEVEL = "ERROR" }
                 disabled    = $false
-                autoApprove = @()
+                autoApprove = $AutoApprove
             }
         }
     }
 }
 
+function New-CommandMcpServer {
+    # For MCP servers that run a locally-installed binary directly
+    # (no npx/uvx/docker), e.g. the Dart SDK's `dart mcp-server`.
+    param([string]$Command, [string[]]$CommandArgs = @(), [string[]]$AutoApprove = @())
+    return @{
+        command     = $Command
+        args        = $CommandArgs
+        disabled    = $false
+        autoApprove = $AutoApprove
+    }
+}
+
 $mcpServers = [ordered]@{}
-$mcpServers["context7"] = New-McpServer -Runner $NodeRunner -Package "@upstash/context7-mcp" -DockerImage "mcp/context7"
-if ($EnableAws)   { $mcpServers["aws-docs"] = New-McpServer -Runner $NodeRunner   -Package "@aws/aws-documentation-mcp-server" -DockerImage "mcp/aws-documentation" }
+# context7 is auto-approved for its read-only documentation lookup tools so
+# agents (especially the developer) can fetch library docs without prompts.
+$mcpServers["context7"] = New-McpServer -Runner $NodeRunner -Package "@upstash/context7-mcp" -DockerImage "mcp/context7" -AutoApprove @("resolve-library-id","get-library-docs")
+# AWS Documentation MCP server is a Python package on PyPI (awslabs.*),
+# launched with uvx -- NOT an npm package.
+if ($EnableAws)   { $mcpServers["aws-docs"] = New-McpServer -Runner $PythonRunner -Package "awslabs.aws-documentation-mcp-server@latest" -DockerImage "mcp/aws-documentation" }
 if ($EnableAzure) { $mcpServers["azure"]    = New-McpServer -Runner $NodeRunner   -Package "@azure/mcp@latest" -ExtraArgs @("server", "start") -DockerImage "mcr.microsoft.com/azure-sdk/azure-mcp" }
 if ($EnableFigma) { $mcpServers["figma"]    = New-McpServer -Runner $NodeRunner   -Package "figma-developer-mcp" -ExtraArgs @("--stdio") }
+if ($EnableDart)  {
+    # Dart MCP server runs via the locally-installed `dart` SDK binary.
+    # --force-roots-fallback lets it work with clients that don't push roots.
+    $mcpServers["dart"] = New-CommandMcpServer -Command "dart" -CommandArgs @("mcp-server", "--force-roots-fallback") -AutoApprove @("add_roots","create_project","pub","analyze_files","read_package_uris","remove_roots","run_tests","resolve_workspace_symbol","list_devices","launch_app","connect_dart_tooling_daemon","list_running_apps","get_runtime_errors","hot_restart","stop_app","get_app_logs","pub_dev_search","hover")
+}
 
 
 $mcpServers["github-grep"] = New-RemoteMcpServer -Url "https://mcp.grep.app"
@@ -551,6 +574,18 @@ try {
 Write-Blank
 Write-Info "Installing agent definitions..."
 $AgentsSrc = "$RepoSrc\agents"
+$HooksSrc  = "$RepoSrc\hooks"
+
+# Copy hook scripts so the paths injected into agent JSONs actually resolve
+$CavemanHook = "$KiroHome\hooks\caveman.sh"
+if (Test-Path $HooksSrc) {
+    Get-ChildItem "$HooksSrc\*" -File | ForEach-Object {
+        Copy-Item $_.FullName "$KiroHome\hooks\$($_.Name)" -Force
+    }
+    Write-Ok "Hook scripts installed to $KiroHome\hooks\"
+} else {
+    Write-Warn "No hooks directory found at $HooksSrc -- skipping"
+}
 
 # Copy agent prompt files (.md) -- these are the source of truth
 Get-ChildItem "$AgentsSrc\*.md" | ForEach-Object {
@@ -568,6 +603,23 @@ function New-AgentJson {
         return $false
     }
     $Config["prompt"] = "file://~/.kiro/agents/$Name.md"
+
+    # Inject the caveman agentSpawn hook (mirrors inject_caveman_hook in install.sh).
+    # Appends to any existing agentSpawn hooks rather than replacing them.
+    if (-not $Config.ContainsKey("hooks") -or $null -eq $Config["hooks"]) {
+        $Config["hooks"] = @{}
+    }
+    $hooks = $Config["hooks"]
+    $spawn = [System.Collections.ArrayList]@()
+    if ($hooks.ContainsKey("agentSpawn") -and $hooks["agentSpawn"]) {
+        foreach ($h in @($hooks["agentSpawn"])) { [void]$spawn.Add($h) }
+    }
+    [void]$spawn.Add(@{ command = $CavemanHook })
+    # Force a JSON array even when there is a single element. PowerShell's
+    # ConvertTo-Json unwraps single-element arrays into scalars otherwise,
+    # which would diverge from the jq-generated output in install.sh.
+    $hooks["agentSpawn"] = @($spawn.ToArray())
+
     $json = $Config | ConvertTo-Json -Depth 10
     [System.IO.File]::WriteAllText("$KiroHome\agents\$Name.json", $json, (New-Object System.Text.UTF8Encoding $false))
     Write-Ok $Name
@@ -595,7 +647,7 @@ if (New-AgentJson "designer" @{
     name           = "designer"
     description    = "Software architect and spec writer. Called by supervisor when a new feature needs a design. Asks clarifying questions, makes architectural decisions, and produces specs in .workbench/."
     welcomeMessage = "Describe what you want to build and I will produce a clear spec for it."
-    model          = $null
+    model          = "claude-opus-4.6"
     tools          = @("web_search","web_fetch","fs_read","fs_write","subagent","grep","glob")
     allowedTools   = @("web_search","web_fetch","fs_read","fs_write","subagent","grep","glob")
     hooks          = @{}
@@ -610,7 +662,7 @@ if (New-AgentJson "council-master" @{
     name           = "council-master"
     description    = "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil's advocate) then synthesises a single recommendation."
     welcomeMessage = "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints."
-    model          = "claude-opus-4-6"
+    model          = "claude-opus-4.6"
     tools          = @("fs_read","fs_write","grep","glob")
     allowedTools   = @("fs_read","fs_write","grep","glob")
     hooks          = @{}
@@ -623,7 +675,7 @@ if (New-AgentJson "councillor-a" @{
     name           = "councillor-a"
     description    = "Architecture and security perspective on the council. Evaluates structural soundness, scalability, and security implications of technical decisions."
     welcomeMessage = "Provide the decision question and context. I will assess it from an architecture and security perspective."
-    model          = "claude-opus-4-6"
+    model          = "claude-opus-4.6"
     tools          = @("fs_read","grep","glob")
     allowedTools   = @("fs_read","grep","glob")
     hooks          = @{}
@@ -636,7 +688,7 @@ if (New-AgentJson "councillor-b" @{
     name           = "councillor-b"
     description    = "Pragmatism and ecosystem perspective on the council. Focuses on developer experience, ecosystem health, cost, and incremental delivery."
     welcomeMessage = "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective."
-    model          = "claude-opus-4-6"
+    model          = "claude-opus-4.6"
     tools          = @("fs_read","grep","glob")
     allowedTools   = @("fs_read","grep","glob")
     hooks          = @{}
@@ -649,7 +701,7 @@ if (New-AgentJson "councillor-c" @{
     name           = "councillor-c"
     description    = "Devil's advocate on the council. Probes failure modes, threat models, and unvalidated assumptions in technical decisions."
     welcomeMessage = "Provide the decision question and context. I will stress-test it for failure modes and hidden risks."
-    model          = "claude-opus-4-6"
+    model          = "claude-opus-4.6"
     tools          = @("fs_read","grep","glob")
     allowedTools   = @("fs_read","grep","glob")
     hooks          = @{}
@@ -664,7 +716,7 @@ if (New-AgentJson "planner" @{
     name           = "planner"
     description    = "Codebase investigator and execution planner in one. Maps the project structure and conventions, then produces a wave-based execution plan. Called by supervisor before any implementation begins."
     welcomeMessage = "Provide the task name and request. I will map the codebase and produce an execution plan."
-    model          = $null
+    model          = "claude-opus-4.6"
     tools          = @("fs_read","fs_write","shell","grep","glob","web_search","web_fetch")
     allowedTools   = @("fs_read","fs_write","shell","grep","glob","web_search","web_fetch")
     hooks          = @{}
@@ -675,22 +727,42 @@ if (New-AgentJson "planner" @{
 
 if (New-AgentJson "developer" @{
     name           = "developer"
-    description    = "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md."
+    description    = "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs."
     welcomeMessage = "Provide the task name and your specific sub-task. I will read the plan and implement it."
-    model          = $null
-    tools          = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch")
-    allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch")
+    model          = "claude-sonnet-4.6"
+    tools          = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp")
+    allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp")
     hooks          = @{ agentSpawn = @(@{ command = "git status --short && echo '---' && git branch --show-current" }) }
-    mcpServers     = @{}
+    mcpServers     = @{ context7 = @{ autoApprove = @("resolve-library-id","get-library-docs") } }
     useLegacyMcpJson = $true
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
+
+# Dart/Flutter specialist -- only installed when Dart tooling is enabled, since
+# it depends on the dart MCP server (which needs the Dart SDK on PATH).
+if ($EnableDart) {
+    if (New-AgentJson "dart-developer" @{
+        name           = "dart-developer"
+        description    = "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code -- Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs."
+        welcomeMessage = "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it."
+        model          = "claude-sonnet-4.6"
+        tools          = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp")
+        allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp")
+        hooks          = @{ agentSpawn = @(@{ command = "git status --short && echo '---' && git branch --show-current" }) }
+        mcpServers     = @{
+            dart     = @{ autoApprove = @("add_roots","create_project","pub","analyze_files","read_package_uris","remove_roots","run_tests","resolve_workspace_symbol","list_devices","launch_app","connect_dart_tooling_daemon","list_running_apps","get_runtime_errors","hot_restart","stop_app","get_app_logs","pub_dev_search","hover") }
+            context7 = @{ autoApprove = @("resolve-library-id","get-library-docs") }
+        }
+        useLegacyMcpJson = $true
+        resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
+    }) { $AgentCount++ }
+}
 
 if (New-AgentJson "reviewer" @{
     name           = "reviewer"
     description    = "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md."
     welcomeMessage = "Provide the task name. I will refine and review the implemented code."
-    model          = $null
+    model          = "claude-sonnet-4.6"
     tools          = @("fs_read","fs_write","shell","grep","glob")
     allowedTools   = @("fs_read","fs_write","shell","grep","glob")
     hooks          = @{}
@@ -703,7 +775,7 @@ if (New-AgentJson "tester" @{
     name           = "tester"
     description    = "QA engineer. Designs and writes tests for implemented code, analyses coverage gaps, and verifies behaviour. Follows existing testing framework and patterns. Produces test-notes.md."
     welcomeMessage = "Provide the task name. I will write tests for the implemented code."
-    model          = $null
+    model          = "claude-sonnet-4.6"
     tools          = @("fs_read","fs_write","shell","grep","glob")
     allowedTools   = @("fs_read","fs_write","shell","grep","glob")
     hooks          = @{}
@@ -716,7 +788,7 @@ if (New-AgentJson "debugger" @{
     name           = "debugger"
     description    = "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code."
     welcomeMessage = "Provide the task name and a description of the issue. I will investigate and confirm the root cause."
-    model          = $null
+    model          = "claude-sonnet-4.6"
     tools          = @("fs_read","shell","grep","glob")
     allowedTools   = @("fs_read","shell","grep","glob")
     hooks          = @{}
@@ -729,7 +801,7 @@ if (New-AgentJson "researcher" @{
     name           = "researcher"
     description    = "Research specialist covering API documentation, web and technical research, and academic deep dives. Uses Context7 for official docs, web search for broader coverage, and the Feynman technique for complex concepts."
     welcomeMessage = "What do you need to research? Library docs, a technical concept, or a specific paper -- I will find it and explain it clearly."
-    model          = $null
+    model          = "claude-sonnet-4.6"
     tools          = @("fs_read","fs_write","web_search","web_fetch","grep","glob")
     allowedTools   = @("fs_read","fs_write","web_search","web_fetch","grep","glob")
     hooks          = @{}
@@ -767,6 +839,7 @@ Write-Host "  Python MCP runner:    $PythonRunner"
 Write-Host "  AWS tooling:          $EnableAws"
 Write-Host "  Azure tooling:        $EnableAzure"
 Write-Host "  Figma integration:    $EnableFigma"
+Write-Host "  Dart/Flutter tooling: $EnableDart"
 Write-Blank
 
 if ($InstallErrors -gt 0) {

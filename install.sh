@@ -377,11 +377,13 @@ log_blank
 ENABLE_AWS=false
 ENABLE_AZURE=false
 ENABLE_FIGMA=false
+ENABLE_DART=false
 # prompt_yesno exits non-zero when user says "n" — guard with || true so set -e
 # doesn't abort the script on a legitimate "no" answer.
 prompt_yesno "Enable AWS tooling? (aws-documentation MCP server)" "n"          && ENABLE_AWS=true    || true
 prompt_yesno "Enable Azure tooling? (azure-mcp)" "n"                           && ENABLE_AZURE=true  || true
 prompt_yesno "Enable Figma integration? (figma-developer-mcp)" "n"             && ENABLE_FIGMA=true  || true
+prompt_yesno "Enable Dart/Flutter tooling? (dart MCP server + dart-developer agent)" "n" && ENABLE_DART=true || true
 
 # ── API Keys ──────────────────────────────────────────────────────────────────
 log_section "API Keys & Credentials"
@@ -451,7 +453,7 @@ log_section "Installing Fuse IT Kiro Environment"
 
 # Create required directories
 for dir in "${KIRO_HOME}/steering" "${KIRO_HOME}/settings" "${KIRO_HOME}/hooks" \
-           "${KIRO_HOME}/agents" "${KIRO_HOME}/audit" "${KIRO_HOME}/skills"; do
+           "${KIRO_HOME}/agents" "${KIRO_HOME}/audit" "${KIRO_HOME}/skills" "${KIRO_HOME}/hooks"; do
   mkdir -p "$dir"
 done
 log_success "Config directories ready under ${KIRO_HOME}/"
@@ -489,6 +491,15 @@ for doc in "${STEERING_FILES[@]}"; do
   fi
 done
 
+#  Hooks
+inject_caveman_hook() {
+  local f="$1"
+  jq --arg hook "${KIRO_HOME}/hooks/caveman.sh" \
+    '.hooks.agentSpawn = (.hooks.agentSpawn // []) + [{ command: $hook }]' \
+    "$f" > "${f}.tmp" && mv "${f}.tmp" "$f"
+}
+
+
 # ── MCP Configuration (generated inline — no python3 required) ────────────────
 log_blank; log_info "Generating MCP configuration..."
 MCP_DST="${KIRO_HOME}/settings/mcp.json"
@@ -501,6 +512,31 @@ fi
 
 # Build the JSON string for each server based on chosen runners.
 # context7 — always included (resolves package docs)
+
+# Convert a comma-separated list of tool names into a JSON array string.
+# e.g. "a, b ,c" -> ["a", "b", "c"]   (empty input -> [])
+csv_to_json_array() {
+  local csv="${1:-}" out="[]"
+  if [[ -n "$csv" ]]; then
+    out="["
+    local first=1 item
+    IFS=',' read -ra _CSV_ARR <<< "$csv"
+    for item in "${_CSV_ARR[@]}"; do
+      item="${item#"${item%%[![:space:]]*}"}"  # ltrim
+      item="${item%"${item##*[![:space:]]}"}"  # rtrim
+      [[ -z "$item" ]] && continue
+      if [[ $first -eq 1 ]]; then
+        out+="\"${item}\""
+        first=0
+      else
+        out+=", \"${item}\""
+      fi
+    done
+    out+="]"
+  fi
+  printf '%s' "$out"
+}
+
 generate_remote_entry() {
   # Usage: generate_remote_entry <name> <url> [api_key_env_var]
   # Produces a remote (HTTP/SSE) MCP server entry.
@@ -516,11 +552,16 @@ generate_remote_entry() {
 }
 
 generate_server_entry() {
-  # Usage: generate_server_entry <name> <runner> <package> [extra_args] [docker_image]
+  # Usage: generate_server_entry <name> <runner> <package> [extra_args] [docker_image] [auto_approve_csv]
   # docker_image is only used when runner is docker or podman.
   # If docker_image is empty and runner is docker/podman, falls back to npx.
-  local name="$1" runner="$2" package="$3" extra_args="${4:-}" docker_image="${5:-}"
-  local args_json effective_runner="$runner"
+  # auto_approve_csv is a comma-separated list of tool names to auto-approve,
+  # e.g. "resolve-library-id,get-library-docs". Defaults to empty.
+  local name="$1" runner="$2" package="$3" extra_args="${4:-}" docker_image="${5:-}" auto_approve_csv="${6:-}"
+  local args_json effective_runner="$runner" auto_approve_json
+
+  # Build a JSON array of auto-approved tool names if any were provided
+  auto_approve_json="$(csv_to_json_array "$auto_approve_csv")"
 
   # Fall back to npx if no Docker image is available for this server
   if [[ "$runner" == "docker" || "$runner" == "podman" ]] && [[ -z "$docker_image" ]]; then
@@ -531,26 +572,41 @@ generate_server_entry() {
   case "$effective_runner" in
     npx)
       args_json="[\"--yes\", \"${package}\"${extra_args}]"
-      printf '    "%s": {\n      "command": "npx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
-        "$name" "$args_json"
+      printf '    "%s": {\n      "command": "npx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
+        "$name" "$args_json" "$auto_approve_json"
       ;;
     uvx)
       args_json="[\"${package}\"${extra_args}]"
-      printf '    "%s": {\n      "command": "uvx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
-        "$name" "$args_json"
+      printf '    "%s": {\n      "command": "uvx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
+        "$name" "$args_json" "$auto_approve_json"
       ;;
     docker|podman)
-      printf '    "%s": {\n      "command": "%s",\n      "args": ["run", "--rm", "-i", "--init", "%s"],\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": []\n    }' \
-        "$name" "$effective_runner" "$docker_image"
+      printf '    "%s": {\n      "command": "%s",\n      "args": ["run", "--rm", "-i", "--init", "%s"],\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
+        "$name" "$effective_runner" "$docker_image" "$auto_approve_json"
       ;;
   esac
 }
 
+generate_command_entry() {
+  # Usage: generate_command_entry <name> <command> <args_json> [auto_approve_csv]
+  # For MCP servers that run a locally-installed binary directly (no npx/uvx/docker).
+  # args_json must be a complete JSON array string, e.g. '["mcp-server", "--flag"]'.
+  local name="$1" command="$2" args_json="$3" auto_approve_csv="${4:-}"
+  local auto_approve_json
+  auto_approve_json="$(csv_to_json_array "$auto_approve_csv")"
+  printf '    "%s": {\n      "command": "%s",\n      "args": %s,\n      "disabled": false,\n      "autoApprove": %s\n    }' \
+    "$name" "$command" "$args_json" "$auto_approve_json"
+}
+
 MCP_ENTRIES=()
-MCP_ENTRIES+=("$(generate_server_entry "context7" "$NODE_RUNNER" "@upstash/context7-mcp" "" "mcp/context7")")
+# context7 is auto-approved for its read-only documentation lookup tools so
+# agents (especially the developer) can fetch library docs without prompts.
+MCP_ENTRIES+=("$(generate_server_entry "context7" "$NODE_RUNNER" "@upstash/context7-mcp" "" "mcp/context7" "resolve-library-id,get-library-docs")")
 
 if [[ "$ENABLE_AWS" == true ]]; then
-  MCP_ENTRIES+=("$(generate_server_entry "aws-docs" "$NODE_RUNNER" "@aws/aws-documentation-mcp-server" "" "mcp/aws-documentation")")
+  # AWS Documentation MCP server is a Python package on PyPI (awslabs.*),
+  # launched with uvx — NOT an npm package. See https://pypi.org/project/awslabs.aws-documentation-mcp-server
+  MCP_ENTRIES+=("$(generate_server_entry "aws-docs" "$PYTHON_RUNNER" "awslabs.aws-documentation-mcp-server@latest" "" "mcp/aws-documentation")")
 fi
 
 if [[ "$ENABLE_AZURE" == true ]]; then
@@ -559,6 +615,12 @@ fi
 
 if [[ "$ENABLE_FIGMA" == true ]]; then
   MCP_ENTRIES+=("$(generate_server_entry "figma" "$NODE_RUNNER" "figma-developer-mcp" ", \"--stdio\"")")
+fi
+
+if [[ "$ENABLE_DART" == true ]]; then
+  # Dart MCP server runs via the locally-installed `dart` SDK binary.
+  # --force-roots-fallback lets it work with clients that don't push roots.
+  MCP_ENTRIES+=("$(generate_command_entry "dart" "dart" '["mcp-server", "--force-roots-fallback"]' "add_roots,create_project,pub,analyze_files,read_package_uris,remove_roots,run_tests,resolve_workspace_symbol,list_devices,launch_app,connect_dart_tooling_daemon,list_running_apps,get_runtime_errors,hot_restart,stop_app,get_app_logs,pub_dev_search,hover")")
 fi
 
 # Remote MCP servers — no local install required
@@ -594,6 +656,18 @@ AGENTS_SRC="${REPO_SRC}/agents"
 HOOKS_SRC="${REPO_SRC}/hooks"
 SETTINGS_SRC="${REPO_SRC}/settings"
 
+# Copy hook scripts so the paths injected into agent JSONs actually resolve
+if [[ -d "$HOOKS_SRC" ]]; then
+  for hook in "${HOOKS_SRC}"/*.sh; do
+    [[ -e "$hook" ]] || continue
+    cp "$hook" "${KIRO_HOME}/hooks/$(basename "$hook")"
+    chmod +x "${KIRO_HOME}/hooks/$(basename "$hook")"
+  done
+  log_success "Hook scripts installed to ${KIRO_HOME}/hooks/"
+else
+  log_warning "No hooks directory found at ${HOOKS_SRC} — skipping"
+fi
+
 # Copy agent prompt files (.md) — these are the source of truth
 for md in "${AGENTS_SRC}"/*.md; do
   cp "$md" "${KIRO_HOME}/agents/$(basename "$md")"
@@ -605,6 +679,7 @@ generate_agent() {
   local name="$1"; shift
   local config="$1"; shift   # JSON object string with all agent config fields
   local prompt_path="${KIRO_HOME}/agents/${name}.md"
+  
   if [[ ! -f "$prompt_path" ]]; then
     log_error "Missing prompt file: ${prompt_path}"
     INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
@@ -612,6 +687,7 @@ generate_agent() {
   fi
   echo "$config" | jq --arg p "file://~/.kiro/agents/${name}.md" '. + {prompt: $p}' \
     > "${KIRO_HOME}/agents/${name}.json"
+  inject_caveman_hook "${KIRO_HOME}/agents/${name}.json"
   log_success "${name}"
 }
 
@@ -642,7 +718,7 @@ generate_agent "designer" '{
   "name": "designer",
   "description": "Software architect and spec writer. Called by supervisor when a new feature needs a design. Asks clarifying questions, makes architectural decisions, and produces specs in .workbench/.",
   "welcomeMessage": "Describe what you want to build and I will produce a clear spec for it.",
-  "model": null,
+  "model": "claude-opus-4.6",
   "tools": ["web_search","web_fetch","fs_read","fs_write","subagent","grep","glob"],
   "allowedTools": ["web_search","web_fetch","fs_read","fs_write","subagent","grep","glob"],
   "hooks": {},
@@ -662,7 +738,7 @@ generate_agent "council-master" '{
   "name": "council-master",
   "description": "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil'\''s advocate) then synthesises a single recommendation.",
   "welcomeMessage": "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints.",
-  "model": "claude-opus-4-6",
+  "model": "claude-opus-4.6",
   "tools": ["fs_read","fs_write","grep","glob"],
   "allowedTools": ["fs_read","fs_write","grep","glob"],
   "hooks": {},
@@ -680,7 +756,7 @@ generate_agent "councillor-a" '{
   "name": "councillor-a",
   "description": "Architecture and security perspective on the council. Evaluates structural soundness, scalability, and security implications of technical decisions.",
   "welcomeMessage": "Provide the decision question and context. I will assess it from an architecture and security perspective.",
-  "model": "claude-opus-4-6",
+  "model": "claude-opus-4.6",
   "tools": ["fs_read","grep","glob"],
   "allowedTools": ["fs_read","grep","glob"],
   "hooks": {},
@@ -696,7 +772,7 @@ generate_agent "councillor-b" '{
   "name": "councillor-b",
   "description": "Pragmatism and ecosystem perspective on the council. Focuses on developer experience, ecosystem health, cost, and incremental delivery.",
   "welcomeMessage": "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective.",
-  "model": "claude-opus-4-6",
+  "model": "claude-opus-4.6",
   "tools": ["fs_read","grep","glob"],
   "allowedTools": ["fs_read","grep","glob"],
   "hooks": {},
@@ -712,7 +788,7 @@ generate_agent "councillor-c" '{
   "name": "councillor-c",
   "description": "Devil'\''s advocate on the council. Probes failure modes, threat models, and unvalidated assumptions in technical decisions.",
   "welcomeMessage": "Provide the decision question and context. I will stress-test it for failure modes and hidden risks.",
-  "model": "claude-opus-4-6",
+  "model": "claude-opus-4.6",
   "tools": ["fs_read","grep","glob"],
   "allowedTools": ["fs_read","grep","glob"],
   "hooks": {},
@@ -730,7 +806,7 @@ generate_agent "planner" '{
   "name": "planner",
   "description": "Codebase investigator and execution planner in one. Maps the project structure and conventions, then produces a wave-based execution plan. Called by supervisor before any implementation begins.",
   "welcomeMessage": "Provide the task name and request. I will map the codebase and produce an execution plan.",
-  "model": null,
+  "model": "claude-opus-4.6",
   "tools": ["fs_read","fs_write","shell","grep","glob","web_search","web_fetch"],
   "allowedTools": ["fs_read","fs_write","shell","grep","glob","web_search","web_fetch"],
   "hooks": {},
@@ -746,15 +822,19 @@ generate_agent "planner" '{
 
 generate_agent "developer" '{
   "name": "developer",
-  "description": "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md.",
+  "description": "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs.",
   "welcomeMessage": "Provide the task name and your specific sub-task. I will read the plan and implement it.",
-  "model": null,
-  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch"],
-  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch"],
+  "model": "claude-sonnet-4.6",
+  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp"],
+  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp"],
   "hooks": {
     "agentSpawn": [{"command": "git status --short && echo '"'"'---'"'"' && git branch --show-current"}]
   },
-  "mcpServers": {},
+  "mcpServers": {
+    "context7": {
+      "autoApprove": ["resolve-library-id", "get-library-docs"]
+    }
+  },
   "useLegacyMcpJson": true,
   "resources": [
     "file://~/.kiro/steering/**/*.md",
@@ -764,11 +844,42 @@ generate_agent "developer" '{
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
+# Dart/Flutter specialist — only installed when Dart tooling is enabled, since
+# it depends on the dart MCP server (which needs the Dart SDK on PATH).
+if [[ "$ENABLE_DART" == true ]]; then
+generate_agent "dart-developer" '{
+  "name": "dart-developer",
+  "description": "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code — Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs.",
+  "welcomeMessage": "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it.",
+  "model": "claude-sonnet-4.6",
+  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp"],
+  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp"],
+  "hooks": {
+    "agentSpawn": [{"command": "git status --short && echo '"'"'---'"'"' && git branch --show-current"}]
+  },
+  "mcpServers": {
+    "dart": {
+      "autoApprove": ["add_roots","create_project","pub","analyze_files","read_package_uris","remove_roots","run_tests","resolve_workspace_symbol","list_devices","launch_app","connect_dart_tooling_daemon","list_running_apps","get_runtime_errors","hot_restart","stop_app","get_app_logs","pub_dev_search","hover"]
+    },
+    "context7": {
+      "autoApprove": ["resolve-library-id", "get-library-docs"]
+    }
+  },
+  "useLegacyMcpJson": true,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+fi
+
 generate_agent "reviewer" '{
   "name": "reviewer",
   "description": "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md.",
   "welcomeMessage": "Provide the task name. I will refine and review the implemented code.",
-  "model": null,
+  "model": "claude-sonnet-4.6",
   "tools": ["fs_read","fs_write","shell","grep","glob"],
   "allowedTools": ["fs_read","fs_write","shell","grep","glob"],
   "hooks": {},
@@ -786,7 +897,7 @@ generate_agent "tester" '{
   "name": "tester",
   "description": "QA engineer. Designs and writes tests for implemented code, analyses coverage gaps, and verifies behaviour. Follows existing testing framework and patterns. Produces test-notes.md.",
   "welcomeMessage": "Provide the task name. I will write tests for the implemented code.",
-  "model": null,
+  "model": "claude-sonnet-4.6",
   "tools": ["fs_read","fs_write","shell","grep","glob"],
   "allowedTools": ["fs_read","fs_write","shell","grep","glob"],
   "hooks": {},
@@ -804,7 +915,7 @@ generate_agent "debugger" '{
   "name": "debugger",
   "description": "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code.",
   "welcomeMessage": "Provide the task name and a description of the issue. I will investigate and confirm the root cause.",
-  "model": null,
+  "model": "claude-sonnet-4.6",
   "tools": ["fs_read","shell","grep","glob"],
   "allowedTools": ["fs_read","shell","grep","glob"],
   "hooks": {},
@@ -822,7 +933,7 @@ generate_agent "researcher" '{
   "name": "researcher",
   "description": "Research specialist covering API documentation, web and technical research, and academic deep dives. Uses Context7 for official docs, web search for broader coverage, and the Feynman technique for complex concepts.",
   "welcomeMessage": "What do you need to research? Library docs, a technical concept, or a specific paper — I will find it and explain it clearly.",
-  "model": null,
+  "model": "claude-sonnet-4.6",
   "tools": ["fs_read","fs_write","web_search","web_fetch","grep","glob"],
   "allowedTools": ["fs_read","fs_write","web_search","web_fetch","grep","glob"],
   "hooks": {},
@@ -867,6 +978,7 @@ echo -e "  ${BOLD}Python MCP runner:${NC}      ${PYTHON_RUNNER}"
 echo -e "  ${BOLD}AWS tooling:${NC}            ${ENABLE_AWS}"
 echo -e "  ${BOLD}Azure tooling:${NC}          ${ENABLE_AZURE}"
 echo -e "  ${BOLD}Figma integration:${NC}      ${ENABLE_FIGMA}"
+echo -e "  ${BOLD}Dart/Flutter tooling:${NC}   ${ENABLE_DART}"
 log_blank
 
 if [[ "$INSTALL_ERRORS" -gt 0 ]]; then
