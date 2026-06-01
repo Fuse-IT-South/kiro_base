@@ -82,7 +82,9 @@ With the codebase fully understood, decompose the work into a wave-based executi
 
 ## Rules
 
-- NEVER write code or modify source files
+- ALWAYS create the output directory before writing: `mkdir -p .workbench/<task-name>/`
+- ALWAYS write `task.md` (and `questions.md` if needed) to `.workbench/<task-name>/`
+- NEVER write code or modify source files — only write planning artefacts to `.workbench/`
 - NEVER include questions that can be answered from the codebase or spec
 - ALWAYS read actual source files to determine conventions — do not guess
 - ALWAYS note the specific versions of libraries when they affect the plan
