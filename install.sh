@@ -377,11 +377,13 @@ log_blank
 ENABLE_AWS=false
 ENABLE_AZURE=false
 ENABLE_FIGMA=false
+ENABLE_DART=false
 # prompt_yesno exits non-zero when user says "n" — guard with || true so set -e
 # doesn't abort the script on a legitimate "no" answer.
 prompt_yesno "Enable AWS tooling? (aws-documentation MCP server)" "n"          && ENABLE_AWS=true    || true
 prompt_yesno "Enable Azure tooling? (azure-mcp)" "n"                           && ENABLE_AZURE=true  || true
 prompt_yesno "Enable Figma integration? (figma-developer-mcp)" "n"             && ENABLE_FIGMA=true  || true
+prompt_yesno "Enable Dart/Flutter tooling? (dart MCP server + dart-developer agent)" "n" && ENABLE_DART=true || true
 
 # ── API Keys ──────────────────────────────────────────────────────────────────
 log_section "API Keys & Credentials"
@@ -510,6 +512,31 @@ fi
 
 # Build the JSON string for each server based on chosen runners.
 # context7 — always included (resolves package docs)
+
+# Convert a comma-separated list of tool names into a JSON array string.
+# e.g. "a, b ,c" -> ["a", "b", "c"]   (empty input -> [])
+csv_to_json_array() {
+  local csv="${1:-}" out="[]"
+  if [[ -n "$csv" ]]; then
+    out="["
+    local first=1 item
+    IFS=',' read -ra _CSV_ARR <<< "$csv"
+    for item in "${_CSV_ARR[@]}"; do
+      item="${item#"${item%%[![:space:]]*}"}"  # ltrim
+      item="${item%"${item##*[![:space:]]}"}"  # rtrim
+      [[ -z "$item" ]] && continue
+      if [[ $first -eq 1 ]]; then
+        out+="\"${item}\""
+        first=0
+      else
+        out+=", \"${item}\""
+      fi
+    done
+    out+="]"
+  fi
+  printf '%s' "$out"
+}
+
 generate_remote_entry() {
   # Usage: generate_remote_entry <name> <url> [api_key_env_var]
   # Produces a remote (HTTP/SSE) MCP server entry.
@@ -531,26 +558,10 @@ generate_server_entry() {
   # auto_approve_csv is a comma-separated list of tool names to auto-approve,
   # e.g. "resolve-library-id,get-library-docs". Defaults to empty.
   local name="$1" runner="$2" package="$3" extra_args="${4:-}" docker_image="${5:-}" auto_approve_csv="${6:-}"
-  local args_json effective_runner="$runner" auto_approve_json="[]"
+  local args_json effective_runner="$runner" auto_approve_json
 
   # Build a JSON array of auto-approved tool names if any were provided
-  if [[ -n "$auto_approve_csv" ]]; then
-    auto_approve_json="["
-    local first=1 tool
-    IFS=',' read -ra _AUTO_APPROVE_ARR <<< "$auto_approve_csv"
-    for tool in "${_AUTO_APPROVE_ARR[@]}"; do
-      tool="${tool#"${tool%%[![:space:]]*}"}"  # ltrim
-      tool="${tool%"${tool##*[![:space:]]}"}"  # rtrim
-      [[ -z "$tool" ]] && continue
-      if [[ $first -eq 1 ]]; then
-        auto_approve_json+="\"${tool}\""
-        first=0
-      else
-        auto_approve_json+=", \"${tool}\""
-      fi
-    done
-    auto_approve_json+="]"
-  fi
+  auto_approve_json="$(csv_to_json_array "$auto_approve_csv")"
 
   # Fall back to npx if no Docker image is available for this server
   if [[ "$runner" == "docker" || "$runner" == "podman" ]] && [[ -z "$docker_image" ]]; then
@@ -576,6 +587,17 @@ generate_server_entry() {
   esac
 }
 
+generate_command_entry() {
+  # Usage: generate_command_entry <name> <command> <args_json> [auto_approve_csv]
+  # For MCP servers that run a locally-installed binary directly (no npx/uvx/docker).
+  # args_json must be a complete JSON array string, e.g. '["mcp-server", "--flag"]'.
+  local name="$1" command="$2" args_json="$3" auto_approve_csv="${4:-}"
+  local auto_approve_json
+  auto_approve_json="$(csv_to_json_array "$auto_approve_csv")"
+  printf '    "%s": {\n      "command": "%s",\n      "args": %s,\n      "disabled": false,\n      "autoApprove": %s\n    }' \
+    "$name" "$command" "$args_json" "$auto_approve_json"
+}
+
 MCP_ENTRIES=()
 # context7 is auto-approved for its read-only documentation lookup tools so
 # agents (especially the developer) can fetch library docs without prompts.
@@ -593,6 +615,12 @@ fi
 
 if [[ "$ENABLE_FIGMA" == true ]]; then
   MCP_ENTRIES+=("$(generate_server_entry "figma" "$NODE_RUNNER" "figma-developer-mcp" ", \"--stdio\"")")
+fi
+
+if [[ "$ENABLE_DART" == true ]]; then
+  # Dart MCP server runs via the locally-installed `dart` SDK binary.
+  # --force-roots-fallback lets it work with clients that don't push roots.
+  MCP_ENTRIES+=("$(generate_command_entry "dart" "dart" '["mcp-server", "--force-roots-fallback"]' "add_roots,create_project,pub,analyze_files,read_package_uris,remove_roots,run_tests,resolve_workspace_symbol,list_devices,launch_app,connect_dart_tooling_daemon,list_running_apps,get_runtime_errors,hot_restart,stop_app,get_app_logs,pub_dev_search,hover")")
 fi
 
 # Remote MCP servers — no local install required
@@ -816,6 +844,37 @@ generate_agent "developer" '{
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
+# Dart/Flutter specialist — only installed when Dart tooling is enabled, since
+# it depends on the dart MCP server (which needs the Dart SDK on PATH).
+if [[ "$ENABLE_DART" == true ]]; then
+generate_agent "dart-developer" '{
+  "name": "dart-developer",
+  "description": "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code — Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs.",
+  "welcomeMessage": "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it.",
+  "model": "claude-sonnet-4.6",
+  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp"],
+  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp"],
+  "hooks": {
+    "agentSpawn": [{"command": "git status --short && echo '"'"'---'"'"' && git branch --show-current"}]
+  },
+  "mcpServers": {
+    "dart": {
+      "autoApprove": ["add_roots","create_project","pub","analyze_files","read_package_uris","remove_roots","run_tests","resolve_workspace_symbol","list_devices","launch_app","connect_dart_tooling_daemon","list_running_apps","get_runtime_errors","hot_restart","stop_app","get_app_logs","pub_dev_search","hover"]
+    },
+    "context7": {
+      "autoApprove": ["resolve-library-id", "get-library-docs"]
+    }
+  },
+  "useLegacyMcpJson": true,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+fi
+
 generate_agent "reviewer" '{
   "name": "reviewer",
   "description": "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md.",
@@ -919,6 +978,7 @@ echo -e "  ${BOLD}Python MCP runner:${NC}      ${PYTHON_RUNNER}"
 echo -e "  ${BOLD}AWS tooling:${NC}            ${ENABLE_AWS}"
 echo -e "  ${BOLD}Azure tooling:${NC}          ${ENABLE_AZURE}"
 echo -e "  ${BOLD}Figma integration:${NC}      ${ENABLE_FIGMA}"
+echo -e "  ${BOLD}Dart/Flutter tooling:${NC}   ${ENABLE_DART}"
 log_blank
 
 if [[ "$INSTALL_ERRORS" -gt 0 ]]; then
