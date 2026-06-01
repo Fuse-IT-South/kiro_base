@@ -582,7 +582,9 @@ MCP_ENTRIES=()
 MCP_ENTRIES+=("$(generate_server_entry "context7" "$NODE_RUNNER" "@upstash/context7-mcp" "" "mcp/context7" "resolve-library-id,get-library-docs")")
 
 if [[ "$ENABLE_AWS" == true ]]; then
-  MCP_ENTRIES+=("$(generate_server_entry "aws-docs" "$NODE_RUNNER" "@aws/aws-documentation-mcp-server" "" "mcp/aws-documentation")")
+  # AWS Documentation MCP server is a Python package on PyPI (awslabs.*),
+  # launched with uvx — NOT an npm package. See https://pypi.org/project/awslabs.aws-documentation-mcp-server
+  MCP_ENTRIES+=("$(generate_server_entry "aws-docs" "$PYTHON_RUNNER" "awslabs.aws-documentation-mcp-server@latest" "" "mcp/aws-documentation")")
 fi
 
 if [[ "$ENABLE_AZURE" == true ]]; then
@@ -688,7 +690,7 @@ generate_agent "designer" '{
   "name": "designer",
   "description": "Software architect and spec writer. Called by supervisor when a new feature needs a design. Asks clarifying questions, makes architectural decisions, and produces specs in .workbench/.",
   "welcomeMessage": "Describe what you want to build and I will produce a clear spec for it.",
-  "model": null,
+  "model": "claude-opus-4.6",
   "tools": ["web_search","web_fetch","fs_read","fs_write","subagent","grep","glob"],
   "allowedTools": ["web_search","web_fetch","fs_read","fs_write","subagent","grep","glob"],
   "hooks": {},
@@ -708,7 +710,7 @@ generate_agent "council-master" '{
   "name": "council-master",
   "description": "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil'\''s advocate) then synthesises a single recommendation.",
   "welcomeMessage": "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints.",
-  "model": "claude-opus-4-6",
+  "model": "claude-opus-4.6",
   "tools": ["fs_read","fs_write","grep","glob"],
   "allowedTools": ["fs_read","fs_write","grep","glob"],
   "hooks": {},
@@ -726,7 +728,7 @@ generate_agent "councillor-a" '{
   "name": "councillor-a",
   "description": "Architecture and security perspective on the council. Evaluates structural soundness, scalability, and security implications of technical decisions.",
   "welcomeMessage": "Provide the decision question and context. I will assess it from an architecture and security perspective.",
-  "model": "claude-opus-4-6",
+  "model": "claude-opus-4.6",
   "tools": ["fs_read","grep","glob"],
   "allowedTools": ["fs_read","grep","glob"],
   "hooks": {},
@@ -742,7 +744,7 @@ generate_agent "councillor-b" '{
   "name": "councillor-b",
   "description": "Pragmatism and ecosystem perspective on the council. Focuses on developer experience, ecosystem health, cost, and incremental delivery.",
   "welcomeMessage": "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective.",
-  "model": "claude-opus-4-6",
+  "model": "claude-opus-4.6",
   "tools": ["fs_read","grep","glob"],
   "allowedTools": ["fs_read","grep","glob"],
   "hooks": {},
@@ -758,7 +760,7 @@ generate_agent "councillor-c" '{
   "name": "councillor-c",
   "description": "Devil'\''s advocate on the council. Probes failure modes, threat models, and unvalidated assumptions in technical decisions.",
   "welcomeMessage": "Provide the decision question and context. I will stress-test it for failure modes and hidden risks.",
-  "model": "claude-opus-4-6",
+  "model": "claude-opus-4.6",
   "tools": ["fs_read","grep","glob"],
   "allowedTools": ["fs_read","grep","glob"],
   "hooks": {},
@@ -776,7 +778,7 @@ generate_agent "planner" '{
   "name": "planner",
   "description": "Codebase investigator and execution planner in one. Maps the project structure and conventions, then produces a wave-based execution plan. Called by supervisor before any implementation begins.",
   "welcomeMessage": "Provide the task name and request. I will map the codebase and produce an execution plan.",
-  "model": null,
+  "model": "claude-opus-4.6",
   "tools": ["fs_read","fs_write","shell","grep","glob","web_search","web_fetch"],
   "allowedTools": ["fs_read","fs_write","shell","grep","glob","web_search","web_fetch"],
   "hooks": {},
@@ -794,7 +796,7 @@ generate_agent "developer" '{
   "name": "developer",
   "description": "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs.",
   "welcomeMessage": "Provide the task name and your specific sub-task. I will read the plan and implement it.",
-  "model": null,
+  "model": "claude-sonnet-4.6",
   "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp"],
   "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","mcp"],
   "hooks": {
@@ -818,7 +820,7 @@ generate_agent "reviewer" '{
   "name": "reviewer",
   "description": "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md.",
   "welcomeMessage": "Provide the task name. I will refine and review the implemented code.",
-  "model": null,
+  "model": "claude-sonnet-4.6",
   "tools": ["fs_read","fs_write","shell","grep","glob"],
   "allowedTools": ["fs_read","fs_write","shell","grep","glob"],
   "hooks": {},
@@ -836,7 +838,7 @@ generate_agent "tester" '{
   "name": "tester",
   "description": "QA engineer. Designs and writes tests for implemented code, analyses coverage gaps, and verifies behaviour. Follows existing testing framework and patterns. Produces test-notes.md.",
   "welcomeMessage": "Provide the task name. I will write tests for the implemented code.",
-  "model": null,
+  "model": "claude-sonnet-4.6",
   "tools": ["fs_read","fs_write","shell","grep","glob"],
   "allowedTools": ["fs_read","fs_write","shell","grep","glob"],
   "hooks": {},
@@ -854,7 +856,7 @@ generate_agent "debugger" '{
   "name": "debugger",
   "description": "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code.",
   "welcomeMessage": "Provide the task name and a description of the issue. I will investigate and confirm the root cause.",
-  "model": null,
+  "model": "claude-sonnet-4.6",
   "tools": ["fs_read","shell","grep","glob"],
   "allowedTools": ["fs_read","shell","grep","glob"],
   "hooks": {},
@@ -872,7 +874,7 @@ generate_agent "researcher" '{
   "name": "researcher",
   "description": "Research specialist covering API documentation, web and technical research, and academic deep dives. Uses Context7 for official docs, web search for broader coverage, and the Feynman technique for complex concepts.",
   "welcomeMessage": "What do you need to research? Library docs, a technical concept, or a specific paper — I will find it and explain it clearly.",
-  "model": null,
+  "model": "claude-sonnet-4.6",
   "tools": ["fs_read","fs_write","web_search","web_fetch","grep","glob"],
   "allowedTools": ["fs_read","fs_write","web_search","web_fetch","grep","glob"],
   "hooks": {},
