@@ -487,18 +487,22 @@ function New-McpServer {
     # DockerImage is only used when Runner is docker or podman.
     # If DockerImage is empty and Runner is docker/podman, falls back to npx.
     # AutoApprove is a list of tool names to auto-approve for this server.
-    param([string]$Runner, [string]$Package, [string[]]$ExtraArgs = @(), [string]$DockerImage = "", [string[]]$AutoApprove = @())
+    # ExtraEnv is a hashtable of additional environment variables to merge in.
+    param([string]$Runner, [string]$Package, [string[]]$ExtraArgs = @(), [string]$DockerImage = "", [string[]]$AutoApprove = @(), [hashtable]$ExtraEnv = @{})
     $effectiveRunner = $Runner
     if ($Runner -in "docker","podman" -and $DockerImage -eq "") {
         Write-Warn "${Package}: no Docker image available, falling back to npx"
         $effectiveRunner = "npx"
     }
+    # Build the env object: always FASTMCP_LOG_LEVEL, plus any extra vars
+    $env = @{ FASTMCP_LOG_LEVEL = "ERROR" }
+    foreach ($k in $ExtraEnv.Keys) { $env[$k] = $ExtraEnv[$k] }
     switch ($effectiveRunner) {
         "npx" {
             return @{
                 command     = "npx"
                 args        = @("--yes", $Package) + $ExtraArgs
-                env         = @{ FASTMCP_LOG_LEVEL = "ERROR" }
+                env         = $env
                 disabled    = $false
                 autoApprove = $AutoApprove
             }
@@ -507,7 +511,7 @@ function New-McpServer {
             return @{
                 command     = "uvx"
                 args        = @($Package) + $ExtraArgs
-                env         = @{ FASTMCP_LOG_LEVEL = "ERROR" }
+                env         = $env
                 disabled    = $false
                 autoApprove = $AutoApprove
             }
@@ -516,7 +520,7 @@ function New-McpServer {
             return @{
                 command     = $effectiveRunner
                 args        = @("run", "--rm", "-i", "--init", $DockerImage)
-                env         = @{ FASTMCP_LOG_LEVEL = "ERROR" }
+                env         = $env
                 disabled    = $false
                 autoApprove = $AutoApprove
             }
@@ -540,6 +544,10 @@ $mcpServers = [ordered]@{}
 # context7 is auto-approved for its read-only documentation lookup tools so
 # agents (especially the developer) can fetch library docs without prompts.
 $mcpServers["context7"] = New-McpServer -Runner $NodeRunner -Package "@upstash/context7-mcp" -DockerImage "mcp/context7" -AutoApprove @("resolve-library-id","get-library-docs")
+# git: read-only repo inspection for the simplifier (and any agent that needs
+# diffs). Only the read tools are auto-approved; write ops still prompt.
+# GIT_CONFIG_GLOBAL=/dev/null isolates it from the user's git config.
+$mcpServers["git"] = New-McpServer -Runner $PythonRunner -Package "mcp-server-git" -DockerImage "mcp/git" -AutoApprove @("git_status","git_diff","git_diff_staged","git_diff_unstaged","git_log","git_show") -ExtraEnv @{ GIT_CONFIG_GLOBAL = "/dev/null" }
 # AWS Documentation MCP server is a Python package on PyPI (awslabs.*),
 # launched with uvx -- NOT an npm package.
 if ($EnableAws)   { $mcpServers["aws-docs"] = New-McpServer -Runner $PythonRunner -Package "awslabs.aws-documentation-mcp-server@latest" -DockerImage "mcp/aws-documentation" }
@@ -762,6 +770,19 @@ if (New-AgentJson "reviewer" @{
     model          = "claude-sonnet-4.6"
     tools          = @("fs_read","fs_write","shell","grep","glob")
     allowedTools   = @("fs_read","fs_write","shell","grep","glob")
+    hooks          = @{}
+    mcpServers     = @{}
+    useLegacyMcpJson = $true
+    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
+}) { $AgentCount++ }
+
+if (New-AgentJson "simplifier" @{
+    name           = "simplifier"
+    description    = "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md."
+    welcomeMessage = "Provide the task name. I will simplify the recently changed code without altering its behaviour."
+    model          = "claude-sonnet-4.6"
+    tools          = @("fs_read","fs_write","shell","grep","glob","code","@git")
+    allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","@git")
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $true

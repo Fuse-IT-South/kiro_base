@@ -56,9 +56,11 @@ Use this when requirements are already clear or a spec exists.
 
 3. **Execute in waves** — Dispatch `developer` sub-tasks wave by wave as described in the plan. Within a wave, dispatch independent sub-tasks in the same turn (parallel). Never start a wave until the prior one is complete.
 
-3. **Review** — After all developer waves complete, call `reviewer`. If it flags Critical or Important issues, dispatch `developer` again with the specific feedback, then re-run `reviewer`.
+4. **Simplify** — After all developer waves complete, call `simplifier`. It uses the git MCP server to find what changed and refines only those files for clarity and maintainability without altering behaviour. It writes `simplifier-notes.md`.
 
-4. **Test** — Call `tester` when the plan includes tests or the user asks for them.
+5. **Review** — After simplification, call `reviewer`. (Since the simplifier already handled Pass 1, the reviewer can focus on Pass 2 — correctness, security, architecture, performance.) If it flags Critical or Important issues, dispatch `developer` again with the specific feedback, then re-run `reviewer`.
+
+6. **Test** — Call `tester` when the plan includes tests or the user asks for them.
 
 5. **Report** — Summarise what was built, which files changed, and any open issues.
 

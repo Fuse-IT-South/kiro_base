@@ -202,7 +202,7 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 
 ### AI Agents (`agents/`)
 
-12 specialist agents installed to `~/.kiro/agents/` (13 when Dart tooling is enabled). Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running `install.sh` is all you need to update an agent.
+13 specialist agents installed to `~/.kiro/agents/` (14 when Dart tooling is enabled). Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running `install.sh` is all you need to update an agent.
 
 #### Supervisor
 
@@ -218,6 +218,7 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 | `planner` | Sonnet | Maps the codebase and produces a wave-based execution plan in `.workbench/<task>/task.md`. |
 | `developer` | Sonnet | Writes and edits code. Always creates a feature branch; commits after each logical unit of work. |
 | `dart-developer` | Sonnet | Dart/Flutter specialist (optional — installed only with Dart tooling). Same workflow as `developer`, plus the Dart MCP server for analysis, testing, pub.dev search, and running apps. |
+| `simplifier` | Sonnet | Refines recently changed code for clarity and maintainability without changing behaviour. Uses the git MCP server to scope changes; writes `.workbench/<task>/simplifier-notes.md`. Runs before the reviewer. |
 | `reviewer` | Sonnet | Code review against Fuse IT standards. Pass 1 simplifies; Pass 2 checks correctness, security, and architecture. |
 | `tester` | Sonnet | Writes and runs tests. Reports coverage to `.workbench/<task>/test-results.md`. |
 | `debugger` | Sonnet | Root cause analysis and targeted fixes. Writes `feedback-investigation.md`. |
@@ -243,6 +244,7 @@ All agents communicate through a shared `.workbench/<task-name>/` directory in y
 | `spec.md` | designer | planner, developer |
 | `task.md` | planner | developer, reviewer, tester |
 | `dev-notes.md` | developer (append) | reviewer |
+| `simplifier-notes.md` | simplifier | reviewer, supervisor |
 | `feedback-investigation.md` | debugger | developer |
 | `test-results.md` | tester | reviewer, supervisor |
 | `review.md` | reviewer | supervisor |
@@ -340,8 +342,8 @@ Remote MCP servers (`github-grep`) require no local runtime — they connect ove
 ### Kiro IDE — verify installation
 
 Open the IDE, navigate to a project, and check:
-- Agent switcher panel shows all 12 agents: `supervisor`, `designer`, `planner`, `developer`, `reviewer`, `tester`, `debugger`, `researcher`, `council-master`, `councillor-a`, `councillor-b`, `councillor-c`
-- Settings → MCP Servers shows `context7` and `github-grep` as connected (plus `dart` when Dart tooling is enabled)
+- Agent switcher panel shows all 13 agents: `supervisor`, `designer`, `planner`, `developer`, `simplifier`, `reviewer`, `tester`, `debugger`, `researcher`, `council-master`, `councillor-a`, `councillor-b`, `councillor-c` (plus `dart-developer` when Dart tooling is enabled)
+- Settings → MCP Servers shows `context7`, `git`, and `github-grep` as connected (plus `dart` when Dart tooling is enabled)
 
 ### Kiro CLI — verify installation
 
