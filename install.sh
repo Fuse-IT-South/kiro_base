@@ -577,16 +577,32 @@ generate_remote_entry() {
 }
 
 generate_server_entry() {
-  # Usage: generate_server_entry <name> <runner> <package> [extra_args] [docker_image] [auto_approve_csv]
+  # Usage: generate_server_entry <name> <runner> <package> [extra_args] [docker_image] [auto_approve_csv] [extra_env_csv]
   # docker_image is only used when runner is docker or podman.
   # If docker_image is empty and runner is docker/podman, falls back to npx.
   # auto_approve_csv is a comma-separated list of tool names to auto-approve,
   # e.g. "resolve-library-id,get-library-docs". Defaults to empty.
-  local name="$1" runner="$2" package="$3" extra_args="${4:-}" docker_image="${5:-}" auto_approve_csv="${6:-}"
-  local args_json effective_runner="$runner" auto_approve_json
+  # extra_env_csv is a comma-separated list of KEY=VALUE pairs merged into the
+  # server's env object, e.g. "GIT_CONFIG_GLOBAL=/dev/null". Defaults to empty.
+  local name="$1" runner="$2" package="$3" extra_args="${4:-}" docker_image="${5:-}" auto_approve_csv="${6:-}" extra_env_csv="${7:-}"
+  local args_json effective_runner="$runner" auto_approve_json env_json
 
   # Build a JSON array of auto-approved tool names if any were provided
   auto_approve_json="$(csv_to_json_array "$auto_approve_csv")"
+
+  # Build the env object: always FASTMCP_LOG_LEVEL, plus any extra KEY=VALUE pairs
+  env_json="\"FASTMCP_LOG_LEVEL\": \"ERROR\""
+  if [[ -n "$extra_env_csv" ]]; then
+    local pair key val
+    IFS=',' read -ra _ENV_ARR <<< "$extra_env_csv"
+    for pair in "${_ENV_ARR[@]}"; do
+      pair="${pair#"${pair%%[![:space:]]*}"}"  # ltrim
+      [[ -z "$pair" ]] && continue
+      key="${pair%%=*}"
+      val="${pair#*=}"
+      env_json+=", \"${key}\": \"${val}\""
+    done
+  fi
 
   # Fall back to npx if no Docker image is available for this server
   if [[ "$runner" == "docker" || "$runner" == "podman" ]] && [[ -z "$docker_image" ]]; then
@@ -597,17 +613,17 @@ generate_server_entry() {
   case "$effective_runner" in
     npx)
       args_json="[\"--yes\", \"${package}\"${extra_args}]"
-      printf '    "%s": {\n      "command": "npx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
-        "$name" "$args_json" "$auto_approve_json"
+      printf '    "%s": {\n      "command": "npx",\n      "args": %s,\n      "env": { %s },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
+        "$name" "$args_json" "$env_json" "$auto_approve_json"
       ;;
     uvx)
       args_json="[\"${package}\"${extra_args}]"
-      printf '    "%s": {\n      "command": "uvx",\n      "args": %s,\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
-        "$name" "$args_json" "$auto_approve_json"
+      printf '    "%s": {\n      "command": "uvx",\n      "args": %s,\n      "env": { %s },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
+        "$name" "$args_json" "$env_json" "$auto_approve_json"
       ;;
     docker|podman)
-      printf '    "%s": {\n      "command": "%s",\n      "args": ["run", "--rm", "-i", "--init", "%s"],\n      "env": { "FASTMCP_LOG_LEVEL": "ERROR" },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
-        "$name" "$effective_runner" "$docker_image" "$auto_approve_json"
+      printf '    "%s": {\n      "command": "%s",\n      "args": ["run", "--rm", "-i", "--init", "%s"],\n      "env": { %s },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
+        "$name" "$effective_runner" "$docker_image" "$env_json" "$auto_approve_json"
       ;;
   esac
 }
@@ -627,6 +643,11 @@ MCP_ENTRIES=()
 # context7 is auto-approved for its read-only documentation lookup tools so
 # agents (especially the developer) can fetch library docs without prompts.
 MCP_ENTRIES+=("$(generate_server_entry "context7" "$NODE_RUNNER" "@upstash/context7-mcp" "" "mcp/context7" "resolve-library-id,get-library-docs")")
+
+# git: read-only repo inspection for the simplifier (and any agent that needs
+# diffs). Only the read tools are auto-approved; write ops (commit, reset, etc.)
+# still prompt. GIT_CONFIG_GLOBAL=/dev/null isolates it from the user's git config.
+MCP_ENTRIES+=("$(generate_server_entry "git" "$PYTHON_RUNNER" "mcp-server-git" "" "mcp/git" "git_status,git_diff,git_diff_staged,git_diff_unstaged,git_log,git_show" "GIT_CONFIG_GLOBAL=/dev/null")")
 
 if [[ "$ENABLE_AWS" == true ]]; then
   # AWS Documentation MCP server is a Python package on PyPI (awslabs.*),
@@ -896,6 +917,24 @@ generate_agent "reviewer" '{
   "model": "claude-sonnet-4.6",
   "tools": ["fs_read","fs_write","shell","grep","glob"],
   "allowedTools": ["fs_read","fs_write","shell","grep","glob"],
+  "hooks": {},
+  "mcpServers": {},
+  "useLegacyMcpJson": true,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+
+generate_agent "simplifier" '{
+  "name": "simplifier",
+  "description": "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md.",
+  "welcomeMessage": "Provide the task name. I will simplify the recently changed code without altering its behaviour.",
+  "model": "claude-sonnet-4.6",
+  "tools": ["fs_read","fs_write","shell","grep","glob","code","@git"],
+  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","@git"],
   "hooks": {},
   "mcpServers": {},
   "useLegacyMcpJson": true,
