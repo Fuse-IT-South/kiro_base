@@ -128,7 +128,8 @@ switch ($ghChoice) {
         }
     }
     "3" {
-        if ((& ssh -T git@github.com 2>&1) -match "successfully authenticated") {
+        $sshOutput = & ssh -T git@github.com 2>&1 | Out-String
+        if ($sshOutput -match "successfully authenticated") {
             $GhMethod = "ssh"
             Write-Ok "GitHub SSH key confirmed"
         } else {

@@ -201,7 +201,8 @@ case "$gh_choice" in
       ERRORS=$((ERRORS + 1))
     fi ;;
   3)
-    if ssh -T git@github.com 2>&1 | grep -q "successfully authenticated"; then
+    ssh_output="$(ssh -T git@github.com 2>&1 || true)"
+    if echo "$ssh_output" | grep -q "successfully authenticated"; then
       GH_METHOD="ssh"
       log_success "GitHub SSH key confirmed"
     else
