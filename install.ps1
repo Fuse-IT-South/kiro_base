@@ -94,24 +94,53 @@ Write-Section "Checking Prerequisites"
 
 Test-Command "git" "Git" "See https://git-scm.com/downloads" | Out-Null
 
-# GitHub access -- gh CLI preferred, then HTTPS credential helper, then SSH
+# GitHub access -- ask the user which method to use
 $GhMethod = ""
-if ((Get-Command "gh" -ErrorAction SilentlyContinue) -and
-    (& gh auth status 2>&1 | Select-String "Logged in")) {
-    $GhMethod = "gh"
-    Write-Ok "GitHub CLI (gh) found and authenticated"
-} elseif ((& git ls-remote "https://github.com/$RepoSlug.git" HEAD 2>&1) -notmatch "fatal|error") {
-    $GhMethod = "https"
-    Write-Ok "GitHub HTTPS access confirmed"
-} elseif ((& ssh -T git@github.com 2>&1) -match "successfully authenticated") {
-    $GhMethod = "ssh"
-    Write-Ok "GitHub SSH key confirmed"
-} else {
-    Write-Err "No GitHub access found. You need one of:"
-    Write-Host "         -> GitHub CLI:  https://cli.github.com  then run: gh auth login"
-    Write-Host "         -> HTTPS token: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens"
-    Write-Host "         -> SSH key:     https://docs.github.com/en/authentication/connecting-to-github-with-ssh"
-    $Errors++
+Write-Host "? How do you want to authenticate with GitHub?" -ForegroundColor Yellow
+Write-Host "  1) GitHub CLI (gh) -- recommended"
+Write-Host "  2) HTTPS -- credential helper or personal access token"
+Write-Host "  3) SSH -- key-based authentication"
+Write-Blank
+$ghChoice = Read-Host "  Enter choice [1-3, default 1]"
+if (-not $ghChoice) { $ghChoice = "1" }
+
+switch ($ghChoice) {
+    "1" {
+        if ((Get-Command "gh" -ErrorAction SilentlyContinue) -and
+            (& gh auth status 2>&1 | Select-String "Logged in")) {
+            $GhMethod = "gh"
+            Write-Ok "GitHub CLI (gh) found and authenticated"
+        } else {
+            Write-Err "GitHub CLI not found or not authenticated."
+            Write-Host "         -> Install: https://cli.github.com"
+            Write-Host "         -> Then run: gh auth login"
+            $Errors++
+        }
+    }
+    "2" {
+        if ((& git ls-remote "https://github.com/$RepoSlug.git" HEAD 2>&1) -notmatch "fatal|error") {
+            $GhMethod = "https"
+            Write-Ok "GitHub HTTPS access confirmed"
+        } else {
+            Write-Err "HTTPS access to the repository failed. Check your credential helper or token."
+            Write-Host "         -> https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens"
+            $Errors++
+        }
+    }
+    "3" {
+        if ((& ssh -T git@github.com 2>&1) -match "successfully authenticated") {
+            $GhMethod = "ssh"
+            Write-Ok "GitHub SSH key confirmed"
+        } else {
+            Write-Err "SSH authentication to GitHub failed. Check your SSH key."
+            Write-Host "         -> https://docs.github.com/en/authentication/connecting-to-github-with-ssh"
+            $Errors++
+        }
+    }
+    default {
+        Write-Err "Invalid choice -- please enter 1, 2, or 3."
+        $Errors++
+    }
 }
 
 if ($Errors -gt 0) {

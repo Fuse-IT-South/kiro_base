@@ -170,24 +170,49 @@ else
   log_warning "Podman not found — install from https://podman.io/getting-started/installation"
 fi
 
-# GitHub access — gh CLI is preferred; any working git remote auth will do
+# GitHub access — ask the user which method to use
 GH_METHOD=""
-if command -v gh &>/dev/null && gh auth status &>/dev/null 2>&1; then
-  GH_METHOD="gh"
-  log_success "GitHub CLI (gh) found and authenticated"
-elif git ls-remote "https://github.com/${REPO_SLUG}.git" HEAD &>/dev/null 2>&1; then
-  GH_METHOD="https"
-  log_success "GitHub HTTPS access confirmed (credential helper or token)"
-elif ssh -T git@github.com 2>&1 | grep -q "successfully authenticated"; then
-  GH_METHOD="ssh"
-  log_success "GitHub SSH key confirmed"
-else
-  log_error "No GitHub access found. You need one of:"
-  echo "         → GitHub CLI:  https://cli.github.com  then run: gh auth login"
-  echo "         → HTTPS token: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens"
-  echo "         → SSH key:     https://docs.github.com/en/authentication/connecting-to-github-with-ssh"
-  ERRORS=$((ERRORS + 1))
-fi
+log_prompt "How do you want to authenticate with GitHub?"
+echo "  1) GitHub CLI (gh) — recommended"
+echo "  2) HTTPS — credential helper or personal access token"
+echo "  3) SSH — key-based authentication"
+log_blank
+read -rp "  Enter choice [1-3, default 1]: " gh_choice
+gh_choice="${gh_choice:-1}"
+
+case "$gh_choice" in
+  1)
+    if command -v gh &>/dev/null && gh auth status &>/dev/null 2>&1; then
+      GH_METHOD="gh"
+      log_success "GitHub CLI (gh) found and authenticated"
+    else
+      log_error "GitHub CLI not found or not authenticated."
+      echo "         → Install: https://cli.github.com"
+      echo "         → Then run: gh auth login"
+      ERRORS=$((ERRORS + 1))
+    fi ;;
+  2)
+    if git ls-remote "https://github.com/${REPO_SLUG}.git" HEAD &>/dev/null 2>&1; then
+      GH_METHOD="https"
+      log_success "GitHub HTTPS access confirmed"
+    else
+      log_error "HTTPS access to the repository failed. Check your credential helper or token."
+      echo "         → https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens"
+      ERRORS=$((ERRORS + 1))
+    fi ;;
+  3)
+    if ssh -T git@github.com 2>&1 | grep -q "successfully authenticated"; then
+      GH_METHOD="ssh"
+      log_success "GitHub SSH key confirmed"
+    else
+      log_error "SSH authentication to GitHub failed. Check your SSH key."
+      echo "         → https://docs.github.com/en/authentication/connecting-to-github-with-ssh"
+      ERRORS=$((ERRORS + 1))
+    fi ;;
+  *)
+    log_error "Invalid choice — please enter 1, 2, or 3."
+    ERRORS=$((ERRORS + 1)) ;;
+esac
 
 if [[ "$ERRORS" -gt 0 ]]; then
   log_blank
