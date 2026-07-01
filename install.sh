@@ -1001,6 +1001,25 @@ generate_agent "researcher" '{
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
+generate_agent "project-manager" '{
+  "name": "project-manager",
+  "description": "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks.",
+  "welcomeMessage": "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there.",
+  "model": "claude-sonnet-4.6",
+  "tools": ["fs_read","fs_write","web_fetch","grep","glob"],
+  "allowedTools": ["fs_read","fs_write","web_fetch","grep","glob"],
+  "hooks": {},
+  "mcpServers": {},
+  "useLegacyMcpJson": true,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md",
+    "file://.workbench/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+
 
 # ── Skills ────────────────────────────────────────────────────────────────────
 log_blank; log_info "Installing skills..."

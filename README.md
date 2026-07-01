@@ -202,7 +202,7 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 
 ### AI Agents (`agents/`)
 
-13 specialist agents installed to `~/.kiro/agents/` (14 when Dart tooling is enabled). Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running `install.sh` is all you need to update an agent.
+13 specialist agents installed to `~/.kiro/agents/` (14 when Dart tooling is enabled; 15 with both). Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running `install.sh` is all you need to update an agent.
 
 #### Supervisor
 
@@ -223,6 +223,12 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 | `tester` | Sonnet | Writes and runs tests. Reports coverage to `.workbench/<task>/test-results.md`. |
 | `debugger` | Sonnet | Root cause analysis and targeted fixes. Writes `feedback-investigation.md`. |
 | `researcher` | Sonnet | Web research, documentation lookup, and dependency guidance. |
+
+#### Project Management
+
+| Agent | Model | Purpose |
+|---|---|---|
+| `project-manager` | Sonnet | Zoho Projects specialist. Reconciles git commits with task tracking and time logs. Triggered after a feature branch push or on demand. |
 
 #### Council Pipeline
 
