@@ -110,6 +110,8 @@ Idempotent — safe to re-run to update or reconfigure.
 
 Both Kiro IDE and Kiro CLI share the **same `~/.kiro` configuration** — the same agents, steering documents, MCP servers, and hooks are active in both. The choice between them is purely about how you prefer to work, not about the tasks you can perform.
 
+> **Also available: Claude Code.** This repo ships a parallel Claude Code layer (`.claude/` directory + `CLAUDE.md`) so you can run the same 14 agents inside Claude Code instead of — or alongside — Kiro. See [Using These Agents in Claude Code](#using-these-agents-in-claude-code) below.
+
 ### Kiro IDE
 
 A full graphical development environment. Best for developers who prefer:
@@ -458,6 +460,25 @@ MIT License — feel free to use and modify for your own projects.
 ## Using These Agents in Claude Code
 
 This repository includes a parallel Claude Code layer alongside the Kiro configuration. No Kiro files were modified — both toolchains coexist.
+
+### Installing Claude Code
+
+Install the Claude Code CLI before copying the config layer into your project.
+
+```bash
+# npm (all platforms)
+npm install -g @anthropic-ai/claude-code
+
+# Native installer — macOS / Linux
+curl -fsSL https://claude.ai/install.sh | bash
+
+# Windows (PowerShell)
+irm https://claude.ai/install.ps1 | iex
+```
+
+Then run `claude` to start. Authentication happens on first run — you will be prompted to sign in with an Anthropic account (Claude subscription or API key).
+
+For full setup details see the [official docs](https://docs.anthropic.com/en/docs/claude-code/setup).
 
 ### `.claude/` Layout
 
