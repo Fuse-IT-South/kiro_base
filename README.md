@@ -452,3 +452,123 @@ MIT License — feel free to use and modify for your own projects.
 
 - **Issues**: Report bugs or request features via GitHub Issues
 - **Discussions**: Share customisations and ask questions
+
+---
+
+## Using These Agents in Claude Code
+
+This repository includes a parallel Claude Code layer alongside the Kiro configuration. No Kiro files were modified — both toolchains coexist.
+
+### `.claude/` Layout
+
+```
+.claude/
+├── agents/               # 14 sub-agent definitions (YAML frontmatter + prompt)
+│   ├── supervisor.md
+│   ├── designer.md
+│   ├── planner.md
+│   ├── developer.md
+│   ├── dart-developer.md
+│   ├── simplifier.md
+│   ├── reviewer.md
+│   ├── tester.md
+│   ├── debugger.md
+│   ├── researcher.md
+│   ├── council-master.md
+│   ├── councillor-a.md
+│   ├── councillor-b.md
+│   └── councillor-c.md
+├── rules/                # 12 rule files (Kiro steering docs → Claude Code rules)
+│   ├── aws-cli-best-practices.md
+│   ├── cdk-best-practices.md
+│   ├── development-standards.md
+│   ├── docker-best-practices.md   ← paths scoped to Dockerfile* / docker-compose*
+│   ├── git-best-practices.md
+│   ├── mcp-best-practices.md
+│   ├── python-best-practices.md   ← paths scoped to **/*.py
+│   ├── react-best-practices.md    ← paths scoped to **/*.tsx / **/*.jsx
+│   ├── security-best-practices.md
+│   ├── testing-best-practices.md
+│   ├── typescript-best-practices.md
+│   └── workbench-protocol.md
+├── skills/cartography/
+│   ├── SKILL.md          # Adapted cartography skill
+│   └── scripts/
+│       └── cartographer.py
+└── settings.json         # Hooks + permissions
+CLAUDE.md                 # Root context file (loaded into every session)
+.mcp.json                 # MCP server configuration
+```
+
+### How Auto-Routing Differs from the Kiro Supervisor Pipeline
+
+**Kiro CLI** enforces a hard pipeline. Every request must go through `supervisor`, which calls agents in a fixed sequence. The user cannot bypass this.
+
+**Claude Code** auto-routes to sub-agents based on their `description` fields. If your request matches a specialist agent's description well enough, Claude Code may invoke that agent directly — without going through supervisor.
+
+**Practical difference**:
+- In Kiro: `supervisor` always runs first, coordinates every wave, and presents results.
+- In Claude Code: Simple requests may go directly to `developer` or `researcher`. Complex multi-wave tasks benefit from explicitly invoking `supervisor` first.
+
+**Recommendation**: For any non-trivial task, start with: `@supervisor Build me [feature]`. The supervisor will run discovery, call designer, get plan confirmation, and orchestrate waves exactly as described in the pipeline. For standalone lookups or quick fixes, calling a specialist directly is fine.
+
+### Install for a Project
+
+Copy the Claude Code layer into your project:
+
+```bash
+# Clone this repo first if you haven't
+git clone git@github.com:Fuse-IT-South/kiro_base.git ~/.kiro-src
+
+# Copy the Claude Code layer into your project
+cp -r ~/.kiro-src/.claude /path/to/your/project/
+cp ~/.kiro-src/CLAUDE.md /path/to/your/project/
+cp ~/.kiro-src/.mcp.json /path/to/your/project/
+```
+
+### Install Globally (all Claude Code projects)
+
+To make the agents and rules available across all your Claude Code projects:
+
+```bash
+mkdir -p ~/.claude/agents ~/.claude/rules ~/.claude/skills/cartography/scripts
+
+# Agents
+cp ~/.kiro-src/.claude/agents/* ~/.claude/agents/
+
+# Rules
+cp ~/.kiro-src/.claude/rules/* ~/.claude/rules/
+
+# Skill
+cp ~/.kiro-src/.claude/skills/cartography/SKILL.md ~/.claude/skills/cartography/
+cp ~/.kiro-src/.claude/skills/cartography/scripts/cartographer.py ~/.claude/skills/cartography/scripts/
+
+# MCP servers (merge with existing ~/.claude/mcp.json if it exists)
+cp ~/.kiro-src/.mcp.json ~/.claude/mcp.json
+```
+
+> **Note**: Global agents in `~/.claude/agents/` are available in all projects. Project-level `.claude/agents/` take precedence for name conflicts.
+
+### MCP Server Requirements
+
+`.mcp.json` uses `uvx` to run MCP servers. Install `uv` first:
+
+```bash
+# macOS
+brew install uv
+
+# Or via pip
+pip install uv
+```
+
+Servers download automatically on first use — no separate install step needed.
+
+### Model Mapping
+
+| Kiro model label | Claude Code model |
+|---|---|
+| Sonnet | `claude-sonnet` |
+| Opus | `claude-opus` |
+
+Supervisor, designer, planner, developer, dart-developer, simplifier, reviewer, tester, debugger, and researcher use `claude-sonnet`. Council-master, councillor-a, councillor-b, and councillor-c use `claude-opus`.
+
