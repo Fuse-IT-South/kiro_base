@@ -1001,6 +1001,24 @@ generate_agent "researcher" '{
   ]
 }' && AGENT_COUNT=$((AGENT_COUNT + 1))
 
+generate_agent "documenter" '{
+  "name": "documenter",
+  "description": "Documentation specialist. Generates and maintains incremental project documentation after implementation work is completed. Reads implementation files and produces clear domain docs in docs/.",
+  "welcomeMessage": "Provide the task name and developer report. I will document what was built.",
+  "model": "claude-sonnet-4.6",
+  "tools": ["fs_read","fs_write","grep","glob"],
+  "allowedTools": ["fs_read","fs_write","grep","glob"],
+  "hooks": {},
+  "mcpServers": {},
+  "useLegacyMcpJson": true,
+  "resources": [
+    "file://~/.kiro/steering/**/*.md",
+    "file://.kiro/steering/**/*.md",
+    "skill://~/.kiro/skills/*/SKILL.md",
+    "skill://.kiro/skills/*/SKILL.md"
+  ]
+}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+
 
 # ── Skills ────────────────────────────────────────────────────────────────────
 log_blank; log_info "Installing skills..."
