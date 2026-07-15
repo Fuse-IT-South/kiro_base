@@ -22,7 +22,8 @@ The `.workbench/` directory is the standard location for all inter-agent communi
 │   ├── test-notes.md             # Written by: tester
 │   ├── review.md                 # Written by: reviewer
 │   ├── feedback-investigation.md # Written by: debugger
-│   └── librarian-research.md     # Written by: librarian
+│   ├── librarian-research.md     # Written by: librarian
+│   └── doc-notes.md              # Written by: documenter
 ├── <project>-design.md           # Written by: spec-designer (root spec)
 ├── <project>/                    # Written by: spec-designer (sub-specs)
 │   └── <subsystem>.md
@@ -44,6 +45,7 @@ The `.workbench/` directory is the standard location for all inter-agent communi
 | `review.md` | reviewer | code-supervisor, developer |
 | `feedback-investigation.md` | debugger | code-supervisor, developer |
 | `librarian-research.md` | librarian | developer, explorer |
+| `doc-notes.md` | documenter | code-supervisor |
 
 ## Task Naming Convention
 
