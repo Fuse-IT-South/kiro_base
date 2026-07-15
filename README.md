@@ -202,7 +202,7 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 
 ### AI Agents (`agents/`)
 
-14 specialist agents installed to `~/.kiro/agents/` (15 when Dart tooling is enabled). Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running `install.sh` is all you need to update an agent.
+15 specialist agents installed to `~/.kiro/agents/` (16 when Dart tooling is enabled). Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running `install.sh` is all you need to update an agent.
 
 #### Supervisor
 
@@ -224,6 +224,12 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 | `debugger` | Sonnet | Root cause analysis and targeted fixes. Writes `feedback-investigation.md`. |
 | `researcher` | Sonnet | Web research, documentation lookup, and dependency guidance. |
 | `documenter` | Sonnet | Incremental documentation. Reads implementation after each task and writes/updates domain docs in `docs/`. Reports to `.workbench/<task>/doc-notes.md`. |
+
+#### Project Management
+
+| Agent | Model | Purpose |
+|---|---|---|
+| `project-manager` | Sonnet | Zoho Projects specialist. Reconciles git commits with task tracking and time logs. Triggered after a feature branch push or on demand. |
 
 #### Council Pipeline
 
@@ -406,6 +412,85 @@ Define formatting, naming, and structural conventions specific to this project.
 ### Per-Project MCP Servers
 
 For project-specific MCP servers (e.g. AWS), create `.kiro/settings/mcp.json` in the project root.
+
+---
+
+## Zoho Projects Integration
+
+The `project-manager` agent logs git commits as time entries in Zoho Projects and keeps task statuses in sync. It requires a one-time OAuth 2.0 setup.
+
+### How it works
+
+After a developer pushes a feature branch, the supervisor offers to call `project-manager`. You can also trigger it any time by asking to "log time" or "sync Zoho tasks". The agent will:
+
+1. Ask you which Zoho tasks the commits relate to
+2. Analyse the commits and propose time estimates
+3. Wait for your confirmation before writing anything
+4. Set matched tasks to **In Progress** and POST the approved time logs
+
+### First-time setup
+
+**Step 1 — Create a self-client in the Zoho API Console**
+
+1. Go to [https://api-console.zoho.com](https://api-console.zoho.com)
+2. Click **Add Client** → choose **Self Client**
+3. Note your **Client ID** and **Client Secret**
+
+**Step 2 — Generate an authorisation code**
+
+In the Self Client panel, request a code with these scopes:
+
+```
+ZohoProjects.portals.READ,ZohoProjects.projects.READ,ZohoProjects.tasks.ALL,ZohoProjects.timesheets.ALL
+```
+
+Set duration to **10 minutes** and generate the code.
+
+**Step 3 — Exchange the code for tokens**
+
+```bash
+curl -X POST https://accounts.zoho.com/oauth/v2/token \
+  -d "grant_type=authorization_code" \
+  -d "client_id=<YOUR_CLIENT_ID>" \
+  -d "client_secret=<YOUR_CLIENT_SECRET>" \
+  -d "redirect_uri=https://api-console.zoho.com/" \
+  -d "code=<YOUR_AUTH_CODE>"
+```
+
+The response contains an `access_token` (short-lived) and a `refresh_token` (persistent). Keep the refresh token safe — it does not expire unless revoked.
+
+**Step 4 — Set environment variables**
+
+macOS / Linux — add to `~/.zshrc` or `~/.bashrc`:
+
+```bash
+export ZOHO_CLIENT_ID="..."
+export ZOHO_CLIENT_SECRET="..."
+export ZOHO_REFRESH_TOKEN="..."
+```
+
+Windows — add as User Environment Variables (search **Edit the system environment variables** in the Start menu), or in PowerShell:
+
+```powershell
+[System.Environment]::SetEnvironmentVariable("ZOHO_CLIENT_ID",     "<value>", "User")
+[System.Environment]::SetEnvironmentVariable("ZOHO_CLIENT_SECRET",  "<value>", "User")
+[System.Environment]::SetEnvironmentVariable("ZOHO_REFRESH_TOKEN",  "<value>", "User")
+```
+
+Once set, the `project-manager` agent handles token refresh automatically — the access token is renewed silently on each run.
+
+### Multi-organisation accounts
+
+If your Zoho account belongs to more than one organisation (portal), the agent lists all available portals on first run and asks you to pick the right one. The choice is persisted for the session in `.workbench/<task-name>/zoho-context.json`.
+
+### Triggering manually
+
+```bash
+# CLI
+kiro agent run project-manager "Log commits on feat/my-feature"
+```
+
+In the IDE, select `project-manager` in the agent panel and describe the branch or commit range.
 
 ---
 

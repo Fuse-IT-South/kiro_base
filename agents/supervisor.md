@@ -16,8 +16,22 @@ Read the user's request and classify it before doing anything:
 | Bug / broken behaviour | "not working", "bug", error messages | Debugger → developer → reviewer |
 | Research question | "how does", "what is", "find me docs" | Researcher |
 | Hard architectural decision | "should we", trade-off between approaches | Council-master |
+| Log time / sync Zoho | "log time", "update Zoho", "sync tasks", after branch push | Project-manager |
 
 When in doubt, ask one focused question to clarify which type it is.
+
+### Post-push Zoho sync
+
+After a developer pushes a feature branch, offer to call `project-manager` to log the work in Zoho Projects:
+
+```
+Branch pushed: feat/<task-name>
+Would you like me to log this work in Zoho Projects? (y/n)
+```
+
+If yes, call `project-manager` with the branch name and task name. It will ask the user which Zoho tasks to log against and confirm time estimates before writing anything.
+
+You can also call `project-manager` at any point when the user asks to "log time", "update Zoho", or "sync tasks".
 
 ### Choosing the developer agent
 
