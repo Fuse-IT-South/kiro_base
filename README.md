@@ -202,7 +202,7 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 
 ### AI Agents (`agents/`)
 
-13 specialist agents installed to `~/.kiro/agents/` (14 when Dart tooling is enabled). Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running `install.sh` is all you need to update an agent.
+14 specialist agents installed to `~/.kiro/agents/` (15 when Dart tooling is enabled). Agent prompts live in `.md` files; JSON configs are generated at install time and reference those files — so editing a `.md` and re-running `install.sh` is all you need to update an agent.
 
 #### Supervisor
 
@@ -223,6 +223,7 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 | `tester` | Sonnet | Writes and runs tests. Reports coverage to `.workbench/<task>/test-results.md`. |
 | `debugger` | Sonnet | Root cause analysis and targeted fixes. Writes `feedback-investigation.md`. |
 | `researcher` | Sonnet | Web research, documentation lookup, and dependency guidance. |
+| `documenter` | Sonnet | Incremental documentation. Reads implementation after each task and writes/updates domain docs in `docs/`. Reports to `.workbench/<task>/doc-notes.md`. |
 
 #### Council Pipeline
 
@@ -250,6 +251,7 @@ All agents communicate through a shared `.workbench/<task-name>/` directory in y
 | `review.md` | reviewer | supervisor |
 | `council-brief.md` | supervisor | councillors |
 | `council-synthesis.md` | council-master | supervisor |
+| `doc-notes.md` | documenter | supervisor |
 
 ---
 
@@ -281,6 +283,7 @@ Reusable workflows installed to `~/.kiro/skills/`:
 | Skill | Purpose |
 |---|---|
 | `cartography` | Maps unfamiliar repositories into hierarchical `codemap.md` files. Includes `cartographer.py` for initialising and tracking changes. |
+| `sync-specs` | Updates `.workbench/` spec files to match the current implementation. Reads git diff and reconciles specs post-implementation. Read-only git usage. |
 
 ---
 
@@ -342,7 +345,7 @@ Remote MCP servers (`github-grep`) require no local runtime — they connect ove
 ### Kiro IDE — verify installation
 
 Open the IDE, navigate to a project, and check:
-- Agent switcher panel shows all 13 agents: `supervisor`, `designer`, `planner`, `developer`, `simplifier`, `reviewer`, `tester`, `debugger`, `researcher`, `council-master`, `councillor-a`, `councillor-b`, `councillor-c` (plus `dart-developer` when Dart tooling is enabled)
+- Agent switcher panel shows all 14 agents: `supervisor`, `designer`, `planner`, `developer`, `simplifier`, `reviewer`, `tester`, `debugger`, `researcher`, `documenter`, `council-master`, `councillor-a`, `councillor-b`, `councillor-c` (plus `dart-developer` when Dart tooling is enabled)
 - Settings → MCP Servers shows `context7`, `git`, and `github-grep` as connected (plus `dart` when Dart tooling is enabled)
 
 ### Kiro CLI — verify installation
