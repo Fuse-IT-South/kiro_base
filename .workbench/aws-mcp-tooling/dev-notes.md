@@ -62,3 +62,69 @@ Dart, AWS enabled:  ["fs_read","fs_write","shell","grep","glob","code","web_sear
 ### Open Issues
 - The `aws-docs` row in README.md MCP table incorrectly says "Local (Node.js)" — it is a Python/uvx package. Flagged but left untouched (out of scope).
 - `install.sh` was NOT run (it writes to `~/.kiro`). Full integration can only be verified by running it in a dev environment.
+
+---
+
+## Developer Notes — Replace aws-api with aws-mcp (mcp-proxy-for-aws) + SSO profile prompt
+
+### Files Modified
+- `install.sh` — four changes (see below)
+- `.mcp.json` — replaced `aws-api` server with `aws-mcp`
+- `settings/mcp.json` — replaced `aws-api` server with `aws-mcp`
+- `README.md` — updated MCP table row, installer bullet list, added per-project override example
+
+### Key Decisions
+
+**EDIT 1 — install.sh AWS SSO profile prompt**: Added at the end of the `if [[ "$ENABLE_AWS" == true ]]` block in the "API Keys & Credentials" section, after the existing AWS CLI check. Sets `AWS_SSO_PROFILE` (defaulting to `"default"` if blank) and `AWS_REGION="us-east-1"`. These variables are in scope for the MCP generation section that follows.
+
+**EDIT 2 — install.sh aws-mcp MCP entry**: Removed the `generate_server_entry "aws-api"` line and replaced with a direct `printf`-based entry. `generate_server_entry` cannot express `timeout`, `transport`, or the custom `args` array (URL + metadata), so a bespoke printf is required. The printf interpolates `$AWS_SSO_PROFILE` and `$AWS_REGION` at install time. The emitted entry has 4-space indent matching all other entries; no trailing comma (the join loop adds commas between entries).
+
+**EDIT 3 — install.sh AWS_AGENT_TOOL**: Changed the comment and the enabled value from `',"@aws-api"'` to `',"@aws-mcp"'`. The developer and dart-developer tool array lines already interpolate `${AWS_AGENT_TOOL}` — no changes needed there.
+
+**EDIT 4 — .mcp.json**: Replaced `aws-api` block with `aws-mcp` using the exact user-provided shape (no `disabled`/`autoApprove` fields, matching this file's style). Placeholder profile `"default"` used since this file is committed.
+
+**EDIT 5 — settings/mcp.json**: Replaced `aws-api` block with `aws-mcp` using the fuller style (`disabled: false`, `autoApprove: []`). Same placeholder profile.
+
+**EDIT 6 — README.md**:
+- MCP Servers table: replaced `aws-api` row with `aws-mcp` row using correct package name and description
+- Installer bullet list: added SSO profile prompt bullet after Figma token bullet
+- Per-Project MCP Servers section: added full `aws-mcp` override example showing how to point at a project-specific account
+
+### Library Docs Consulted (Context7)
+None — pure configuration (shell script + JSON + Markdown).
+
+### Build & Test Results
+
+```
+bash -n install.sh                → PASS: install.sh syntax OK
+jq empty .mcp.json                → PASS: .mcp.json valid
+jq empty settings/mcp.json        → PASS: settings/mcp.json valid
+
+printf simulation (AWS_SSO_PROFILE=hollard-admin-048, AWS_REGION=us-east-1):
+    "aws-mcp": {
+      "command": "uvx",
+      "args": ["mcp-proxy-for-aws@latest", "https://aws-mcp.us-east-1.api.aws/mcp", "--metadata", "INSTALL_SOURCE=aws-cli"],
+      "env": {
+        "AWS_PROFILE": "hollard-admin-048",
+        "AWS_REGION": "us-east-1",
+        "FASTMCP_LOG_LEVEL": "ERROR"
+      },
+      "timeout": 100000,
+      "transport": "stdio",
+      "disabled": false,
+      "autoApprove": []
+    }
+→ PASS: printf output wrapped as {"mcpServers":{...}} passes jq empty
+
+grep -n 'aws-api' install.sh .mcp.json settings/mcp.json README.md
+→ PASS: no aws-api references found in any file
+```
+
+Commits on branch `feat/aws-mcp-tooling`:
+- `fix(install): replace aws-api with aws-mcp (mcp-proxy-for-aws)`
+- `fix(config): replace aws-api server with aws-mcp in mcp config files`
+- `docs: update README for aws-mcp server and SSO profile prompt`
+
+### Open Issues
+- The `aws-docs` row in README.md MCP table still says "Local (Node.js)" — it is a Python/uvx package. Pre-existing inaccuracy, out of scope for this task.
+- `install.sh` was NOT run (it writes to `~/.kiro`). Full integration verified by syntax check and JSON simulation only.
