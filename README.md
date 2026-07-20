@@ -100,6 +100,7 @@ The installer will:
 - Ask how you want to run Python MCP servers (uvx / Docker / Podman)
 - Ask which optional components to enable (AWS, Azure, Figma)
 - Prompt for a Figma API token if enabled
+- Prompt for a default-account AWS SSO profile name if AWS tooling is enabled (used as AWS_PROFILE for the aws-mcp server)
 - Install steering documents, hooks, skills, and agent definitions to `~/.kiro/`
 
 Idempotent — safe to re-run to update or reconfigure.
@@ -295,7 +296,7 @@ The installer configures MCP servers based on your chosen runtimes and enabled i
 | `context7` | Local (Node.js) | Up-to-date library and framework documentation |
 | `github-grep` | Remote (HTTP) | Search public GitHub code — no token required |
 | `aws-docs` | Local (Node.js) | AWS service documentation — optional |
-| `aws-api` | Local (Python) | Run AWS CLI/API operations — optional; wired into the developer and dart-developer agents |
+| `aws-mcp` | Local (Python) | AWS MCP proxy (`mcp-proxy-for-aws`) — runs AWS operations through your SSO profile; optional; wired into the developer and dart-developer agents |
 | `azure` | Local (Node.js) | Azure SDK and documentation — optional |
 | `figma` | Local (Node.js) | Figma design file access — optional |
 
@@ -406,6 +407,28 @@ Define formatting, naming, and structural conventions specific to this project.
 ### Per-Project MCP Servers
 
 For project-specific MCP servers (e.g. AWS), create `.kiro/settings/mcp.json` in the project root.
+
+To point `aws-mcp` at a different AWS account, override `AWS_PROFILE` in the project's `.kiro/settings/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "aws-mcp": {
+      "command": "uvx",
+      "args": ["mcp-proxy-for-aws@latest", "https://aws-mcp.us-east-1.api.aws/mcp", "--metadata", "INSTALL_SOURCE=aws-cli"],
+      "env": {
+        "AWS_PROFILE": "my-project-account-admin",
+        "AWS_REGION": "us-east-1",
+        "FASTMCP_LOG_LEVEL": "ERROR"
+      },
+      "timeout": 100000,
+      "transport": "stdio",
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}
+```
 
 ---
 
