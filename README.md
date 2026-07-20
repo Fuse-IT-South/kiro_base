@@ -101,6 +101,7 @@ The installer will:
 - Ask which optional components to enable (AWS, Azure, Figma)
 - Prompt for a Figma API token if enabled
 - Prompt for a default-account AWS SSO profile name if AWS tooling is enabled (used as AWS_PROFILE for the aws-mcp server)
+- Prompt for Zoho Projects credentials (client ID, secret, refresh token) and the local zoho MCP server path if Zoho integration is enabled
 - Install steering documents, hooks, skills, and agent definitions to `~/.kiro/`
 
 Idempotent — safe to re-run to update or reconfigure.
@@ -308,6 +309,7 @@ The installer configures MCP servers based on your chosen runtimes and enabled i
 | `aws-mcp` | Local (Python) | AWS MCP proxy (`mcp-proxy-for-aws`) — runs AWS operations through your SSO profile; optional; wired into the developer and dart-developer agents |
 | `azure` | Local (Node.js) | Azure SDK and documentation — optional |
 | `figma` | Local (Node.js) | Figma design file access — optional |
+| `zoho` | Local (Node.js) | Zoho Projects task tracking + time logs for the project-manager agent — optional; locally-built server, credentials prompted at install |
 
 Remote MCP servers (`github-grep`) require no local runtime — they connect over HTTP/SSE.
 
@@ -486,6 +488,8 @@ curl -X POST https://accounts.zoho.com/oauth/v2/token \
 The response contains an `access_token` (short-lived) and a `refresh_token` (persistent). Keep the refresh token safe — it does not expire unless revoked.
 
 **Step 4 — Set environment variables**
+
+> **Using the installer?** If you enabled Zoho integration when running `install.sh`, the installer already prompted for these values and injected them directly into the `zoho` MCP server env block in `~/.kiro/settings/mcp.json`. The shell-RC export step below is optional in that case — the credentials are already wired into the local config. You only need to set the shell variables if you want them available to other tools outside Kiro, or if you ran the installer before enabling Zoho and need to add them manually.
 
 macOS / Linux — add to `~/.zshrc` or `~/.bashrc`:
 

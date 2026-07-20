@@ -128,3 +128,84 @@ Commits on branch `feat/aws-mcp-tooling`:
 ### Open Issues
 - The `aws-docs` row in README.md MCP table still says "Local (Node.js)" — it is a Python/uvx package. Pre-existing inaccuracy, out of scope for this task.
 - `install.sh` was NOT run (it writes to `~/.kiro`). Full integration verified by syntax check and JSON simulation only.
+
+## Merge Notes — bring project-manager agent from main (2026-07-20)
+
+### Merge Result
+**Merge commit** — no conflicts. Git's 3-way merge resolved all changes automatically.
+
+- Merge commit: `6040c4e merge: bring project-manager agent from main into feat/aws-mcp-tooling`
+- Source: `kiro_base/main` (remote named `kiro_base`, not `origin`)
+- Strategy: `ort` (no-ff merge)
+
+### What arrived from main
+- `agents/project-manager.md` — Zoho Projects specialist agent (267 lines)
+- `agents/documenter.md` — incremental documentation agent
+- `agents/supervisor.md` — updated with project-manager routing
+- `skills/sync-specs/SKILL.md` — sync specs skill
+- `install.sh` — project-manager agent generation block added
+- `install.ps1` — Windows installer updates
+- `steering/workbench-protocol.md` — minor update
+- `README.md` — project-manager rows/sections added
+
+### aws-mcp changes verified surviving
+- `install.sh`: SSO profile prompt, `aws-mcp` MCP_ENTRIES block, `AWS_AGENT_TOOL` variable, `@aws-mcp` wiring ✅
+- `.mcp.json`: `aws-mcp` server entry intact ✅
+- `settings/mcp.json`: `aws-mcp` server entry intact ✅
+- `README.md`: aws-mcp table row and per-project override example intact ✅
+
+### Verification
+- `bash -n install.sh` — OK ✅
+- `jq empty .mcp.json` — OK ✅
+- `jq empty settings/mcp.json` — OK ✅
+- `agents/project-manager.md` present in working tree ✅
+- `git status` clean ✅
+
+## Developer Notes — Wire Zoho Projects MCP server into installer and project-manager agent
+
+### Files Modified
+- `install.sh` — five edits (see below)
+- `.mcp.json` — added `zoho` server with placeholder credentials
+- `settings/mcp.json` — added `zoho` server with placeholder credentials
+- `README.md` — three edits (MCP table row, installer bullet, Zoho section installer note)
+
+### Key Decisions
+
+**EDIT 1 — install.sh ENABLE_ZOHO flag**: Added `ENABLE_ZOHO=false` alongside the other `ENABLE_*` flags, and appended the `prompt_yesno` call for Zoho after the Dart prompt.
+
+**EDIT 2 — install.sh credential prompts**: Added a Zoho Projects block in the "API Keys & Credentials" section, immediately after the AWS block's closing `fi`. Uses `read -rsp` (silent mode) for `ZOHO_CLIENT_SECRET` and `ZOHO_REFRESH_TOKEN` so they are not echoed to the terminal. All four variables (`ZOHO_MCP_PATH`, `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`) default to placeholder strings if the user presses enter without typing. Variables are in scope for the MCP generation section that follows.
+
+**EDIT 3 — install.sh zoho MCP_ENTRIES block**: Inserted after the Figma block, before Dart. Used the same single-quoted `printf` style as the existing `aws-mcp` entry — interpolating `$ZOHO_MCP_PATH`, `$ZOHO_CLIENT_ID`, `$ZOHO_CLIENT_SECRET`, `$ZOHO_REFRESH_TOKEN` at install time into the generated LOCAL config only. `autoApprove` is intentionally empty: writing time logs and changing task statuses are sensitive operations that must always prompt.
+
+**EDIT 4 — install.sh ZOHO_AGENT_TOOL variable**: Added immediately after the `AWS_AGENT_TOOL` block. Empty string when Zoho is disabled; `',"@zoho"'` when enabled. Placed before all agent generation calls so it is always in scope.
+
+**EDIT 5 — install.sh project-manager agent tools**: Changed both `tools` and `allowedTools` arrays to use the same single-quote/double-quote interleaving pattern already used in the developer and dart-developer agents for `AWS_AGENT_TOOL`. Produces:
+- Zoho disabled: `["fs_read","fs_write","web_fetch","grep","glob"]` — valid JSON
+- Zoho enabled: `["fs_read","fs_write","web_fetch","grep","glob","@zoho"]` — valid JSON
+
+**Security**: Real credential values ONLY ever appear in the generated local `~/.kiro/settings/mcp.json` (written to `$MCP_DST`). All committed files (`.mcp.json`, `settings/mcp.json`) contain placeholder strings only.
+
+### Library Docs Consulted (Context7)
+None — pure configuration (shell script + JSON + Markdown). No third-party library APIs were called.
+
+### Build & Test Results
+
+```
+bash -n install.sh                → PASS: install.sh syntax OK
+jq empty .mcp.json                → PASS: .mcp.json valid
+jq empty settings/mcp.json        → PASS: settings/mcp.json valid
+
+printf simulation (sample values):
+  ZOHO_MCP_PATH="/home/user/zoho-projects-mcp/dist/index.js"
+  ZOHO_CLIENT_ID="test-client-id"
+  ZOHO_CLIENT_SECRET="test-client-secret"
+  ZOHO_REFRESH_TOKEN="test-refresh-token"
+  → printf output wrapped as {"mcpServers":{...}} passes jq empty ✅
+
+grep -rn '1000\.' . --include=*.json --include=*.sh
+  → PASS: no real-secret-looking strings in committed files ✅
+```
+
+### Open Issues
+- `install.sh` was NOT run (it writes to `~/.kiro`). Full integration can only be verified in a real dev environment.
+- The Zoho MCP server is a locally-built Node project (`/path/to/zoho-projects-mcp`). Users must build it themselves before running the installer; the README Zoho Integration section explains the OAuth setup but not the server build step.
