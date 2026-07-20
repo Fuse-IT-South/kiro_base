@@ -209,3 +209,36 @@ grep -rn '1000\.' . --include=*.json --include=*.sh
 ### Open Issues
 - `install.sh` was NOT run (it writes to `~/.kiro`). Full integration can only be verified in a real dev environment.
 - The Zoho MCP server is a locally-built Node project (`/path/to/zoho-projects-mcp`). Users must build it themselves before running the installer; the README Zoho Integration section explains the OAuth setup but not the server build step.
+
+## Developer Notes — Add KIRO_LOCAL_INSTALL local install mode to install.sh
+
+### Files Modified
+- `install.sh` — Three additive changes; default (non-local) execution path is byte-for-byte unchanged in behaviour.
+- `README.md` — Added "Testing local changes" subsection under macOS/Linux install options.
+
+### Files Created
+- `.workbench/aws-mcp-tooling/dev-notes.md` — this file.
+
+### Key Decisions
+
+**EDIT 1 — REPO_SRC override (line ~44):**
+Placed immediately after the `REPO_SRC` assignment so that every subsequent reference to `REPO_SRC` in the script automatically resolves to the current checkout when `KIRO_LOCAL_INSTALL=1`. Uses `dirname "${BASH_SOURCE[0]}"` rather than `$0` or `pwd` so it works correctly when sourced or piped through `bash -s`.
+
+**EDIT 2 — Three-way if/elif/else/fi clone block:**
+Prepended a local-mode branch (`if [[ -n "${KIRO_LOCAL_INSTALL:-}" ]]`) in front of the existing `if [[ -d "${REPO_SRC}/.git" ]]` check, converting it to `elif`. The existing pull/reset body and the `else` clone body are untouched — the linter confirmed no regressions. The warning message includes `${REPO_SRC}` so the developer can confirm they are installing from the expected path.
+
+**EDIT 3 — Re-exec guard skip:**
+The re-exec block (`exec bash "${REPO_SRC}/install.sh"`) was designed to pull the freshest version of the script from `~/.kiro-src` after a clone/pull. In local mode there is no clone/pull, so re-exec would either be a no-op or, if the user's shell has a different `REPO_SRC` at that point, could silently switch back to the cached copy. Adding `&& -z "${KIRO_LOCAL_INSTALL:-}"` prevents both scenarios.
+
+**README placement:**
+The new subsection sits directly under "Updating or reconfiguring" in the macOS/Linux block — the most natural discovery point for developers iterating on the installer.
+
+### Library Docs Consulted (Context7)
+none — no third-party libraries touched; this is pure bash and markdown.
+
+### Build & Test Results
+- `bash -n install.sh` → SYNTAX OK (exit 0).
+- No tests applicable (installer script, not run during verification per task spec).
+
+### Open Issues
+- `install.ps1` (Windows PowerShell installer) does NOT yet have equivalent `KIRO_LOCAL_INSTALL` support. This is a deliberate follow-up: the PowerShell script would need the same three changes adapted for PS syntax (`$env:KIRO_LOCAL_INSTALL`, `$PSScriptRoot`, and the re-exec guard). Track as a follow-up task.

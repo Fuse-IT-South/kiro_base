@@ -42,6 +42,14 @@ log_blank()   { echo ""; }
 
 KIRO_HOME="${HOME}/.kiro"
 REPO_SRC="${HOME}/.kiro-src"     # where the repo is cloned (separate from ~/.kiro)
+
+# Local test mode: set KIRO_LOCAL_INSTALL=1 to run the installer against THIS
+# checkout instead of cloning/pulling from GitHub. Lets you test unpushed branch
+# changes before merging. Default behaviour (clone/pull from main) is unchanged.
+if [[ -n "${KIRO_LOCAL_INSTALL:-}" ]]; then
+  REPO_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+
 REPO_SLUG="Fuse-IT-South/kiro_base"
 REPO_SSH="git@github.com:Fuse-IT-South/kiro_base.git"
 ERRORS=0
@@ -224,7 +232,9 @@ fi
 # ── Clone or Update Repository ────────────────────────────────────────────────
 log_section "Kiro Base Repository"
 
-if [[ -d "${REPO_SRC}/.git" ]]; then
+if [[ -n "${KIRO_LOCAL_INSTALL:-}" ]]; then
+  log_warning "LOCAL INSTALL MODE — installing from ${REPO_SRC} (no clone/pull/reset)."
+elif [[ -d "${REPO_SRC}/.git" ]]; then
   log_info "Repository already cached at ${REPO_SRC} — pulling latest changes..."
   if ! git -C "${REPO_SRC}" pull --ff-only 2>&1; then
     log_warning "Fast-forward pull failed (local changes?). Fetching and resetting to origin/main..."
@@ -255,7 +265,7 @@ fi
 
 # Re-exec from the freshly cloned/updated copy so we always run the latest
 # version of this script. KIRO_INSTALL_REEXEC guards against infinite loops.
-if [[ "${KIRO_INSTALL_REEXEC:-}" != "1" ]]; then
+if [[ "${KIRO_INSTALL_REEXEC:-}" != "1" && -z "${KIRO_LOCAL_INSTALL:-}" ]]; then
   export KIRO_INSTALL_REEXEC=1
   log_info "Re-executing from latest version at ${REPO_SRC}/install.sh..."
   exec bash "${REPO_SRC}/install.sh"

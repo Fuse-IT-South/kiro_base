@@ -53,6 +53,19 @@ bash ~/.kiro-src/install.sh
 bash ~/.kiro-src/install.sh
 ```
 
+### Testing local changes
+
+To test uncommitted or unpushed changes in your local clone without the installer
+pulling from GitHub, run it in local mode from the repo directory:
+
+```bash
+KIRO_LOCAL_INSTALL=1 bash install.sh
+```
+
+This installs from your current checkout (current branch and all unpushed changes)
+instead of cloning/pulling `main` into `~/.kiro-src`, and skips the self-update
+re-exec. It still writes to `~/.kiro` as usual.
+
 ---
 
 ## Windows (PowerShell)
