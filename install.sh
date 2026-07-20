@@ -654,6 +654,9 @@ if [[ "$ENABLE_AWS" == true ]]; then
   # AWS Documentation MCP server is a Python package on PyPI (awslabs.*),
   # launched with uvx — NOT an npm package. See https://pypi.org/project/awslabs.aws-documentation-mcp-server
   MCP_ENTRIES+=("$(generate_server_entry "aws-docs" "$PYTHON_RUNNER" "awslabs.aws-documentation-mcp-server@latest" "" "mcp/aws-documentation")")
+  # AWS API MCP server — lets agents run AWS CLI/API operations (read and mutate).
+  # No tools auto-approved: every call prompts, since AWS operations can be destructive.
+  MCP_ENTRIES+=("$(generate_server_entry "aws-api" "$PYTHON_RUNNER" "awslabs.aws-api-mcp-server@latest" "" "mcp/aws-api")")
 fi
 
 if [[ "$ENABLE_AZURE" == true ]]; then
@@ -739,6 +742,13 @@ generate_agent() {
 }
 
 AGENT_COUNT=0
+
+# The @aws-api MCP tool is wired into implementer agents (developer, dart-developer)
+# only when AWS tooling is enabled, since the aws-api MCP server is only present then.
+AWS_AGENT_TOOL=""
+if [[ "$ENABLE_AWS" == true ]]; then
+  AWS_AGENT_TOOL=',"@aws-api"'
+fi
 
 # ── Design pipeline ───────────────────────────────────────────────────────────
 
@@ -872,8 +882,8 @@ generate_agent "developer" '{
   "description": "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs.",
   "welcomeMessage": "Provide the task name and your specific sub-task. I will read the plan and implement it.",
   "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7"],
-  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7"],
+  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7"'"${AWS_AGENT_TOOL}"'],
+  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7"'"${AWS_AGENT_TOOL}"'],
   "hooks": {
     "agentSpawn": [{"command": "git status --short && echo '"'"'---'"'"' && git branch --show-current"}]
   },
@@ -895,8 +905,8 @@ generate_agent "dart-developer" '{
   "description": "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code — Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs.",
   "welcomeMessage": "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it.",
   "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7"],
-  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7"],
+  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7"'"${AWS_AGENT_TOOL}"'],
+  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7"'"${AWS_AGENT_TOOL}"'],
   "hooks": {
     "agentSpawn": [{"command": "git status --short && echo '"'"'---'"'"' && git branch --show-current"}]
   },

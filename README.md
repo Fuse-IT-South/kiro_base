@@ -295,6 +295,7 @@ The installer configures MCP servers based on your chosen runtimes and enabled i
 | `context7` | Local (Node.js) | Up-to-date library and framework documentation |
 | `github-grep` | Remote (HTTP) | Search public GitHub code — no token required |
 | `aws-docs` | Local (Node.js) | AWS service documentation — optional |
+| `aws-api` | Local (Python) | Run AWS CLI/API operations — optional; wired into the developer and dart-developer agents |
 | `azure` | Local (Node.js) | Azure SDK and documentation — optional |
 | `figma` | Local (Node.js) | Figma design file access — optional |
 
