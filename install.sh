@@ -404,12 +404,14 @@ ENABLE_AWS=false
 ENABLE_AZURE=false
 ENABLE_FIGMA=false
 ENABLE_DART=false
+ENABLE_ZOHO=false
 # prompt_yesno exits non-zero when user says "n" — guard with || true so set -e
 # doesn't abort the script on a legitimate "no" answer.
 prompt_yesno "Enable AWS tooling? (aws-documentation MCP server)" "n"          && ENABLE_AWS=true    || true
 prompt_yesno "Enable Azure tooling? (azure-mcp)" "n"                           && ENABLE_AZURE=true  || true
 prompt_yesno "Enable Figma integration? (figma-developer-mcp)" "n"             && ENABLE_FIGMA=true  || true
 prompt_yesno "Enable Dart/Flutter tooling? (dart MCP server + dart-developer agent)" "n" && ENABLE_DART=true || true
+prompt_yesno "Enable Zoho Projects integration? (zoho MCP for the project-manager agent)" "n" && ENABLE_ZOHO=true || true
 
 # ── API Keys ──────────────────────────────────────────────────────────────────
 log_section "API Keys & Credentials"
@@ -470,6 +472,23 @@ if [[ "$ENABLE_AWS" == true ]]; then
   read -rp "  AWS_PROFILE [default]: " AWS_SSO_PROFILE
   AWS_SSO_PROFILE="${AWS_SSO_PROFILE:-default}"
   AWS_REGION="us-east-1"
+fi
+
+# Zoho Projects credentials — injected into the local zoho MCP server config only.
+if [[ "$ENABLE_ZOHO" == true ]]; then
+  log_blank
+  log_prompt "Zoho Projects Integration"
+  echo "  The project-manager agent uses a locally-built Zoho Projects MCP server."
+  echo "  Provide the path to its built entrypoint and your OAuth credentials."
+  echo "  See the Zoho Projects Integration section of the README for how to obtain these."
+  read -rp "  Path to zoho-projects-mcp dist/index.js: " ZOHO_MCP_PATH
+  ZOHO_MCP_PATH="${ZOHO_MCP_PATH:-/path/to/zoho-projects-mcp/dist/index.js}"
+  read -rp "  ZOHO_CLIENT_ID: " ZOHO_CLIENT_ID
+  read -rsp "  ZOHO_CLIENT_SECRET: " ZOHO_CLIENT_SECRET; echo
+  read -rsp "  ZOHO_REFRESH_TOKEN: " ZOHO_REFRESH_TOKEN; echo
+  ZOHO_CLIENT_ID="${ZOHO_CLIENT_ID:-your-client-id}"
+  ZOHO_CLIENT_SECRET="${ZOHO_CLIENT_SECRET:-your-client-secret}"
+  ZOHO_REFRESH_TOKEN="${ZOHO_REFRESH_TOKEN:-your-refresh-token}"
 fi
 
 # ── Clean Existing Installation ────────────────────────────────────────────────
@@ -680,6 +699,13 @@ if [[ "$ENABLE_FIGMA" == true ]]; then
   MCP_ENTRIES+=("$(generate_server_entry "figma" "$NODE_RUNNER" "figma-developer-mcp" ", \"--stdio\"")")
 fi
 
+if [[ "$ENABLE_ZOHO" == true ]]; then
+  # Zoho Projects MCP server — a locally-built Node server. Credentials are injected
+  # into the env block of the generated LOCAL config only; never the committed repo.
+  # No tools auto-approved: writing time logs / changing task status must prompt.
+  MCP_ENTRIES+=("$(printf '    "zoho": {\n      "command": "node",\n      "args": ["%s"],\n      "env": {\n        "ZOHO_CLIENT_ID": "%s",\n        "ZOHO_CLIENT_SECRET": "%s",\n        "ZOHO_REFRESH_TOKEN": "%s"\n      },\n      "disabled": false,\n      "autoApprove": []\n    }' "$ZOHO_MCP_PATH" "$ZOHO_CLIENT_ID" "$ZOHO_CLIENT_SECRET" "$ZOHO_REFRESH_TOKEN")")
+fi
+
 if [[ "$ENABLE_DART" == true ]]; then
   # Dart MCP server runs via the locally-installed `dart` SDK binary.
   # --force-roots-fallback lets it work with clients that don't push roots.
@@ -761,6 +787,13 @@ AGENT_COUNT=0
 AWS_AGENT_TOOL=""
 if [[ "$ENABLE_AWS" == true ]]; then
   AWS_AGENT_TOOL=',"@aws-mcp"'
+fi
+
+# The @zoho MCP tool is wired into the project-manager agent only when Zoho
+# integration is enabled, since the zoho MCP server is only present then.
+ZOHO_AGENT_TOOL=""
+if [[ "$ENABLE_ZOHO" == true ]]; then
+  ZOHO_AGENT_TOOL=',"@zoho"'
 fi
 
 # ── Design pipeline ───────────────────────────────────────────────────────────
@@ -1047,8 +1080,8 @@ generate_agent "project-manager" '{
   "description": "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks.",
   "welcomeMessage": "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there.",
   "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","web_fetch","grep","glob"],
-  "allowedTools": ["fs_read","fs_write","web_fetch","grep","glob"],
+  "tools": ["fs_read","fs_write","web_fetch","grep","glob"'"${ZOHO_AGENT_TOOL}"'],
+  "allowedTools": ["fs_read","fs_write","web_fetch","grep","glob"'"${ZOHO_AGENT_TOOL}"'],
   "hooks": {},
   "mcpServers": {},
   "useLegacyMcpJson": true,
