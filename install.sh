@@ -770,8 +770,8 @@ fi
 # Each file registers a hook that Kiro v3 picks up globally (CLI 2.13+).
 # Existing files are backed up before overwriting so a re-run is safe.
 log_blank; log_info "Installing standalone hook definitions..."
+HOOK_JSON_COUNT=0
 if [[ -d "$HOOKS_SRC" ]]; then
-  HOOK_JSON_COUNT=0
   for hook_json in "${HOOKS_SRC}"/*.json; do
     [[ -e "$hook_json" ]] || continue
     dest="${KIRO_HOME}/hooks/$(basename "$hook_json")"
@@ -875,6 +875,7 @@ generate_agent() {
     printf '%s\n' "${mcp_yaml}"
     echo "resources:"
     printf '%s' "${resources_list}"
+    printf '\n'
     printf '%s' "${perms_yaml}"
     [[ -n "$welcome_line" ]] && printf '%s' "${welcome_line}"
     echo "---"

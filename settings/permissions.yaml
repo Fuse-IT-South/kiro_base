@@ -12,92 +12,49 @@ rules:
   # Allow common development commands only. Any unlisted command is denied.
   - capability: shell
     effect: allow
-    command: "git *"
-
-  - capability: shell
-    effect: allow
-    command: "npm *"
-
-  - capability: shell
-    effect: allow
-    command: "npx *"
-
-  - capability: shell
-    effect: allow
-    command: "node *"
-
-  - capability: shell
-    effect: allow
-    command: "python *"
-
-  - capability: shell
-    effect: allow
-    command: "python3 *"
-
-  - capability: shell
-    effect: allow
-    command: "pytest *"
-
-  - capability: shell
-    effect: allow
-    command: "uvx *"
+    match:
+      - "git *"
+      - "npm *"
+      - "npx *"
+      - "node *"
+      - "python *"
+      - "python3 *"
+      - "pytest *"
+      - "uvx *"
 
   # ── Filesystem read ─────────────────────────────────────────────────────────
   # Allow reading all files (agents only observe; write rules below restrict mutations).
   - capability: fs_read
     effect: allow
-    path: "**"
+    match:
+      - "**"
+
+  # ── Filesystem write — DENY list (evaluated before the allow list below) ───
+  # Explicit denies for sensitive files/directories. These override any allow.
+  - capability: fs_write
+    effect: deny
+    match:
+      - ".env"
+      - ".env.*"
+      - "secrets/**"
+      - "~/.kiro/settings/**"
 
   # ── Filesystem write — ALLOW list ───────────────────────────────────────────
   # Only these paths may be written. Everything else is implicitly denied.
   - capability: fs_write
     effect: allow
-    path: "src/**"
-
-  - capability: fs_write
-    effect: allow
-    path: "tests/**"
-
-  - capability: fs_write
-    effect: allow
-    path: "test/**"
-
-  - capability: fs_write
-    effect: allow
-    path: ".workbench/**"
-
-  - capability: fs_write
-    effect: allow
-    path: ".kiro/specs/**"
-
-  # ── Filesystem write — DENY list (evaluated before the allow list above) ───
-  # Explicit denies for sensitive files/directories. These override any allow.
-  - capability: fs_write
-    effect: deny
-    path: ".env"
-
-  - capability: fs_write
-    effect: deny
-    path: ".env.*"
-
-  - capability: fs_write
-    effect: deny
-    path: "secrets/**"
-
-  - capability: fs_write
-    effect: deny
-    path: "~/.kiro/settings/**"
+    match:
+      - "src/**"
+      - "tests/**"
+      - "test/**"
+      - ".workbench/**"
+      - ".kiro/specs/**"
 
   # ── MCP server access ───────────────────────────────────────────────────────
   # Allow only the trusted servers used in the Fuse IT workflow.
   - capability: mcp
     effect: allow
-    server: context7
-
-  - capability: mcp
-    effect: allow
-    server: git
-
-  - capability: mcp
-    effect: allow
-    server: github-grep
+    match:
+      - "context7/*"
+      - "git/*"
+      - "github-grep/*"
