@@ -937,7 +937,7 @@ generate_agent "designer" \
 generate_agent "council-master" \
   "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil's advocate) then synthesises a single recommendation." \
   "${MODEL_OPUS5}" \
-  "read write" \
+  "read write subagent" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "" \
@@ -1023,6 +1023,7 @@ _DEV_PERMS="$(cat <<'PERMS'
       effect: deny
       match:
         - ".env"
+        - ".env.*"
         - "secrets/**"
         - "~/.kiro/settings/**"
 PERMS
@@ -1067,6 +1068,7 @@ _REVIEWER_PERMS="$(cat <<'PERMS'
       effect: deny
       match:
         - ".env"
+        - ".env.*"
         - "secrets/**"
         - "~/.kiro/settings/**"
 PERMS
@@ -1109,6 +1111,7 @@ _SIMPLIFIER_PERMS="$(cat <<'PERMS'
       effect: deny
       match:
         - ".env"
+        - ".env.*"
         - "secrets/**"
         - "~/.kiro/settings/**"
 PERMS
@@ -1133,6 +1136,7 @@ _READONLY_PERMS="$(cat <<'PERMS'
       effect: deny
       match:
         - ".env"
+        - ".env.*"
         - "secrets/**"
         - "~/.kiro/settings/**"
 PERMS
@@ -1171,6 +1175,7 @@ generate_agent "tester" \
       effect: deny
       match:
         - ".env"
+        - ".env.*"
         - "secrets/**"
         - "~/.kiro/settings/**"
 PERMS

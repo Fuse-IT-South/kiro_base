@@ -762,3 +762,35 @@ OPUS5=4, OPUS=3, SONNET5=2, SONNET=5, HAIKU=2 → 16 agents, none empty.
 Council rows → Opus 5 + "Very high (xhigh)"; developer/dart-developer → Sonnet 5.
 Added a note: effort is applied per-model via `~/.kiro/settings/cli.json` `chat.modelDefaults`
 (not per-agent) and can be overridden per session with `/effort`; plus a preview-model note.
+
+## Cleanup wave — install.sh / install.ps1 parity (3 items)
+
+### 1) council-master subagent tag
+- council-master's prompt spawns councillor-a/b/c as subagents but its tools list lacked the `subagent` tag.
+- `install.sh:940` — changed tools arg from `"read write"` to `"read write subagent"`.
+- `install.ps1:835` — changed `-Tools @("read", "write")` to `-Tools @("read", "write", "subagent")`.
+- councillor-a/b/c left read-only (`"read"`) — they do not spawn anything.
+
+### 2) .env.* deny consistency
+- Global `settings/permissions.yaml` denies both `.env` and `.env.*`, but agent-embedded fs_write deny lists denied only `.env`.
+- Added `- ".env.*"` alongside `- ".env"` in every embedded deny match list.
+- `install.sh` — 5 blocks updated (replaceAll): `_DEV_PERMS`, `_REVIEWER_PERMS`, `_SIMPLIFIER_PERMS`, `_READONLY_PERMS`, and the tester inline heredoc. Verified `grep -c '"\.env\.\*"'` = 5 and `grep -c '- "\.env"'` = 5.
+- `install.ps1` — same 5 corresponding blocks updated; counts also 5/5.
+- Existing `secrets/**` and `~/.kiro/settings/**` deny entries preserved in every block.
+
+### 3) install.ps1 MCP parity (aws-mcp + zoho)
+- install.ps1 was missing the `aws-mcp` and `zoho` server entries that install.sh generates, plus the guarding prompts.
+- Prompts added (mirroring install.sh):
+  - Inside `if ($EnableAws)`: AWS SSO profile prompt → `$AwsSsoProfile` (default `default`), `$AwsRegion = "us-east-1"`.
+  - New `if ($EnableZoho)` block: prompts for `$ZohoMcpPath` (default placeholder), `$ZohoClientId`, and secret prompts (`-AsSecureString`) for client secret + refresh token, decoded to plain strings for the local config; blanks fall back to placeholders.
+- MCP generation entries added (guarded by `$EnableAws` / `$EnableZoho`):
+  - `aws-mcp`: `uvx mcp-proxy-for-aws@latest https://aws-mcp.us-east-1.api.aws/mcp --metadata INSTALL_SOURCE=aws-cli`, env `AWS_PROFILE`/`AWS_REGION`/`FASTMCP_LOG_LEVEL`, `timeout=100000`, `transport="stdio"` — matches install.sh printf structure. Placed right after `aws-docs` (same `$EnableAws` guard).
+  - `zoho`: `node <path>` with env `ZOHO_CLIENT_ID`/`SECRET`/`REFRESH_TOKEN`, `autoApprove=[]`. Placed after `figma`, before `dart`.
+- Credential handling: real values are only ever written to the user's local `~/.kiro/settings/mcp.json` at install time. Committed templates (`.mcp.json`, `settings/mcp.json`) retain placeholders (`your-client-id`, `your-refresh-token`, `AWS_PROFILE: default`) — verified unchanged.
+
+### Verification
+- `bash -n install.sh` → PASS.
+- `grep` confirms council-master has `subagent` in both scripts.
+- `grep -c` confirms `.env.*` present in all 5 deny blocks in both scripts (alongside the 5 `.env` entries).
+- `grep` confirms install.ps1 now contains `aws-mcp` and `zoho` generation guarded by `$EnableAws` / `$EnableZoho`.
+- pwsh not available in this environment — install.ps1 validated by manual brace/structure review (ConvertTo-Json depth 6 covers the added 4-level nesting).

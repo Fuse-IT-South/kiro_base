@@ -427,6 +427,39 @@ if ($EnableAws) {
         Write-Warn "AWS CLI not installed. Install with: winget install Amazon.AWSCLI"
         Write-Info "Once installed, configure SSO profiles with: aws configure sso"
     }
+
+    # AWS SSO profile for the default account -- baked into the aws-mcp server config.
+    # Users can override this per project in .kiro\settings\mcp.json with a
+    # project-specific account SSO profile.
+    Write-Blank
+    Write-Host "? AWS SSO Profile (default account)" -ForegroundColor Yellow
+    Write-Host "  Name of the AWS SSO profile the aws-mcp server uses by default (e.g. my-account-admin)."
+    Write-Host "  You can override this per project in .kiro\settings\mcp.json with a"
+    Write-Host "  project-specific account SSO profile. Leave blank to use 'default'."
+    $AwsSsoProfile = Read-Host "  AWS_PROFILE [default]"
+    if (-not $AwsSsoProfile) { $AwsSsoProfile = "default" }
+    $AwsRegion = "us-east-1"
+}
+
+# Zoho Projects credentials -- injected into the local zoho MCP server config only.
+if ($EnableZoho) {
+    Write-Blank
+    Write-Host "? Zoho Projects Integration" -ForegroundColor Yellow
+    Write-Host "  The project-manager agent uses a locally-built Zoho Projects MCP server."
+    Write-Host "  Provide the path to its built entrypoint and your OAuth credentials."
+    Write-Host "  See the Zoho Projects Integration section of the README for how to obtain these."
+    $ZohoMcpPath = Read-Host "  Path to zoho-projects-mcp dist\index.js"
+    if (-not $ZohoMcpPath) { $ZohoMcpPath = "/path/to/zoho-projects-mcp/dist/index.js" }
+    $ZohoClientId = Read-Host "  ZOHO_CLIENT_ID"
+    $ZohoClientSecretSecure = Read-Host "  ZOHO_CLIENT_SECRET" -AsSecureString
+    $ZohoRefreshTokenSecure = Read-Host "  ZOHO_REFRESH_TOKEN" -AsSecureString
+    $ZohoClientSecret = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto(
+        [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ZohoClientSecretSecure))
+    $ZohoRefreshToken = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto(
+        [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ZohoRefreshTokenSecure))
+    if (-not $ZohoClientId)     { $ZohoClientId = "your-client-id" }
+    if (-not $ZohoClientSecret) { $ZohoClientSecret = "your-client-secret" }
+    if (-not $ZohoRefreshToken) { $ZohoRefreshToken = "your-refresh-token" }
 }
 
 # -- Clean Existing Installation ------------------------------------------------
@@ -582,8 +615,42 @@ $mcpServers["git"] = New-McpServer -Runner $PythonRunner -Package "mcp-server-gi
 # AWS Documentation MCP server is a Python package on PyPI (awslabs.*),
 # launched with uvx -- NOT an npm package.
 if ($EnableAws)   { $mcpServers["aws-docs"] = New-McpServer -Runner $PythonRunner -Package "awslabs.aws-documentation-mcp-server@latest" -DockerImage "mcp/aws-documentation" }
+if ($EnableAws)   {
+    # AWS MCP proxy (mcp-proxy-for-aws) -- runs AWS operations through the user's SSO profile.
+    # AWS_PROFILE is the default-account SSO profile chosen during install; override per
+    # project in .kiro\settings\mcp.json. No tools auto-approved: AWS calls can be destructive.
+    $mcpServers["aws-mcp"] = [ordered]@{
+        command     = "uvx"
+        args        = @("mcp-proxy-for-aws@latest", "https://aws-mcp.us-east-1.api.aws/mcp", "--metadata", "INSTALL_SOURCE=aws-cli")
+        env         = [ordered]@{
+            AWS_PROFILE       = $AwsSsoProfile
+            AWS_REGION        = $AwsRegion
+            FASTMCP_LOG_LEVEL = "ERROR"
+        }
+        timeout     = 100000
+        transport   = "stdio"
+        disabled    = $false
+        autoApprove = @()
+    }
+}
 if ($EnableAzure) { $mcpServers["azure"]    = New-McpServer -Runner $NodeRunner   -Package "@azure/mcp@latest" -ExtraArgs @("server", "start") -DockerImage "mcr.microsoft.com/azure-sdk/azure-mcp" }
 if ($EnableFigma) { $mcpServers["figma"]    = New-McpServer -Runner $NodeRunner   -Package "figma-developer-mcp" -ExtraArgs @("--stdio") }
+if ($EnableZoho)  {
+    # Zoho Projects MCP server -- a locally-built Node server. Credentials are injected
+    # into the env block of the generated LOCAL config only; never the committed repo.
+    # No tools auto-approved: writing time logs / changing task status must prompt.
+    $mcpServers["zoho"] = [ordered]@{
+        command     = "node"
+        args        = @($ZohoMcpPath)
+        env         = [ordered]@{
+            ZOHO_CLIENT_ID     = $ZohoClientId
+            ZOHO_CLIENT_SECRET = $ZohoClientSecret
+            ZOHO_REFRESH_TOKEN = $ZohoRefreshToken
+        }
+        disabled    = $false
+        autoApprove = @()
+    }
+}
 if ($EnableDart)  {
     # Dart MCP server runs via the locally-installed `dart` SDK binary.
     # --force-roots-fallback lets it work with clients that don't push roots.
@@ -765,7 +832,7 @@ if (New-AgentMarkdown -Name "designer" `
 if (New-AgentMarkdown -Name "council-master" `
     -Description "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil's advocate) then synthesises a single recommendation." `
     -Model $ModelOpus5 `
-    -Tools @("read", "write") `
+    -Tools @("read", "write", "subagent") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -WelcomeMessage "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints."
 ) { $AgentCount++ }
@@ -841,6 +908,7 @@ $DevPerms = @"
       effect: deny
       match:
         - ".env"
+        - ".env.*"
         - "secrets/**"
         - "~/.kiro/settings/**"
 "@
@@ -886,6 +954,7 @@ $ReviewerPerms = @"
       effect: deny
       match:
         - ".env"
+        - ".env.*"
         - "secrets/**"
         - "~/.kiro/settings/**"
 "@
@@ -926,6 +995,7 @@ $SimplifierPerms = @"
       effect: deny
       match:
         - ".env"
+        - ".env.*"
         - "secrets/**"
         - "~/.kiro/settings/**"
 "@
@@ -947,6 +1017,7 @@ $ReadonlyPerms = @"
       effect: deny
       match:
         - ".env"
+        - ".env.*"
         - "secrets/**"
         - "~/.kiro/settings/**"
 "@
@@ -977,6 +1048,7 @@ $TesterPerms = @"
       effect: deny
       match:
         - ".env"
+        - ".env.*"
         - "secrets/**"
         - "~/.kiro/settings/**"
 "@
