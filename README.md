@@ -125,6 +125,8 @@ Idempotent — safe to re-run to update or reconfigure.
 
 Both Kiro IDE and Kiro CLI share the **same `~/.kiro` configuration** — the same agents, steering documents, MCP servers, and hooks are active in both. The choice between them is purely about how you prefer to work, not about the tasks you can perform.
 
+> **Two different binaries — don't confuse them.** `kiro` is the **IDE application launcher** (opens the graphical Kiro editor). `kiro-cli` is the **terminal agent runner** you use for everything in this document's CLI sections. All `kiro-cli ...` commands below must be typed with the `-cli` suffix; plain `kiro` will launch the IDE instead.
+
 > **Also available: Claude Code.** This repo ships a parallel Claude Code layer (`.claude/` directory + `CLAUDE.md`) so you can run the same 14 agents inside Claude Code instead of — or alongside — Kiro. See [Using These Agents in Claude Code](#using-these-agents-in-claude-code) below.
 
 ### Kiro IDE
@@ -144,23 +146,33 @@ Install from [kiro.dev/downloads](https://kiro.dev/downloads). Agents are invoke
 
 ### Kiro CLI
 
-A terminal-based agent runner. Best for developers who prefer:
+A terminal-based agent runner (`kiro-cli`). Best for developers who prefer:
 - Working entirely in the terminal
 - Scripted workflows and CI/CD pipelines
 - Subagents and parallel task execution (the CLI supports these; the IDE does not)
-- Headless mode (`kiro --no-interactive`) for automation
+- Headless / non-interactive automation (`kiro-cli --no-interactive`, **v2 engine only** — see the v3 note below)
 
 Install:
 
 ```bash
 # macOS / Linux
 curl -fsSL https://kiro.dev/install.sh | sh
-kiro login
+kiro-cli login
 
 # Windows (PowerShell)
 powershell -ExecutionPolicy ByPass -c "irm https://kiro.dev/install.ps1 | iex"
-kiro login
+kiro-cli login
 ```
+
+> ### Kiro v3 (Early Access) — opt-in
+>
+> The v3 engine is **opt-in** and runs **alongside** your existing v2 install — nothing changes until you pass `--v3`. Before your first v3 session:
+>
+> - **Back up `~/.kiro/sessions/`.** v3 uses a new session format; sessions created under v3 **cannot be resumed under v2**.
+> - **Re-run `install.sh`** to install the v3-format agents (tag-based `tools` + `permissions` blocks).
+> - **Verify:** `kiro-cli agent list` shows the agents, then launch `kiro-cli --v3` and run `/agent` in the TUI to confirm agent selection works.
+>
+> **v3 requires the TUI.** The classic non-TUI / `--no-interactive` headless mode is **not supported by the v3 engine** — headless runs use v2. For CI/headless full-trust, use a `permissions.yaml` template with `capability: all` (see [permissions-ci.yaml](#) / `settings/permissions-ci.yaml`) rather than any `--trust-all-tools` flag (that flag was removed in v3).
 
 ---
 
@@ -169,10 +181,16 @@ kiro login
 In the CLI, **`supervisor` is the single entry point for all work.** You never call `planner`, `developer`, or any other agent directly — the supervisor classifies your request and routes it through the appropriate pipeline automatically.
 
 ```bash
-# Start any task — supervisor handles the rest
-kiro agent run supervisor "Build a REST API endpoint for user registration"
+# Start any task — launch the supervisor agent (v3 engine, TUI), then type your request
+kiro-cli --v3 --agent supervisor
 
-# supervisor routes automatically based on request type:
+# In v2, drop --v3:  kiro-cli --agent supervisor
+# Prefer a persistent default?  kiro-cli agent set-default supervisor  (then just run kiro-cli)
+# Already in a session?  swap agents from the TUI with  /agent swap
+
+# Once the supervisor session is open, describe what you want, e.g.
+#   "Build a REST API endpoint for user registration"
+# and it routes automatically based on request type:
 # New feature  → designer → planner → developer → reviewer → tester
 # Quick change → designer (updates spec) → planner → developer → reviewer
 # Bug          → debugger → developer → reviewer
@@ -198,20 +216,28 @@ kiro agent run supervisor "Build a REST API endpoint for user registration"
 
 ```bash
 # List available agents
-kiro agent list
+kiro-cli agent list
 
-# Start the full pipeline
-kiro agent run supervisor "Describe your task here"
+# Launch the supervisor agent (v3 engine) — then describe your task in the TUI
+kiro-cli --v3 --agent supervisor
 
-# Run a specific agent directly (only for targeted use, not normal workflow)
-kiro agent run debugger "The login endpoint returns 500 when email contains a +"
+# Launch a specific agent directly (only for targeted use, not normal workflow)
+kiro-cli --v3 --agent debugger
+#   e.g. then type: "The login endpoint returns 500 when email contains a +"
 
-# Headless / CI mode
-kiro --no-interactive agent run supervisor "Generate migration scripts"
+# Set a default agent once, then just run kiro-cli
+kiro-cli agent set-default supervisor
+
+# Headless / CI mode (v2 engine only — the v3 engine requires the TUI)
+kiro-cli --no-interactive --agent supervisor "Generate migration scripts"
+# For CI full-trust, install a permissions.yaml with `capability: all` at
+# ~/.kiro/settings/permissions.yaml (see settings/permissions-ci.yaml)
 
 # Monitor parallel subagent progress
 # Press Ctrl+G while a task is running to open the crew monitor
 ```
+
+> There is **no `kiro-cli agent run` subcommand.** The `kiro-cli agent` subcommands are `list`, `create`, `edit`, `validate`, `migrate`, and `set-default`. To launch an agent, use the global `--agent` flag (`kiro-cli --agent <name>` / `kiro-cli chat --agent <name>`), `agent set-default`, or `/agent swap` inside the TUI.
 
 ---
 
@@ -381,13 +407,13 @@ Open the IDE, navigate to a project, and check:
 
 ```bash
 # List available agents
-kiro agent list
+kiro-cli agent list
 
 # Check MCP server status
-kiro mcp list
+kiro-cli mcp list
 
-# Quick smoke test
-kiro agent run supervisor "What agents are available and what can I build?"
+# Quick smoke test — launch the supervisor agent (v3 engine) and describe a task in the TUI
+kiro-cli --v3 --agent supervisor
 ```
 
 ---
@@ -533,8 +559,9 @@ If your Zoho account belongs to more than one organisation (portal), the agent l
 ### Triggering manually
 
 ```bash
-# CLI
-kiro agent run project-manager "Log commits on feat/my-feature"
+# CLI — launch the project-manager agent, then describe the branch/commit range
+kiro-cli --v3 --agent project-manager
+#   e.g. then type: "Log commits on feat/my-feature"
 ```
 
 In the IDE, select `project-manager` in the agent panel and describe the branch or commit range.

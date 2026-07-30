@@ -794,3 +794,17 @@ Added a note: effort is applied per-model via `~/.kiro/settings/cli.json` `chat.
 - `grep -c` confirms `.env.*` present in all 5 deny blocks in both scripts (alongside the 5 `.env` entries).
 - `grep` confirms install.ps1 now contains `aws-mcp` and `zoho` generation guarded by `$EnableAws` / `$EnableZoho`.
 - pwsh not available in this environment — install.ps1 validated by manual brace/structure review (ConvertTo-Json depth 6 covers the added 4-level nesting).
+
+## README CLI command corrections (fix-readme)
+
+Fixed the bogus `kiro agent run <agent> "..."` pattern (no such subcommand — it silently falls back to the default agent) and `kiro` → `kiro-cli` throughout the CLI docs. Source of truth: researcher-v3-findings.md "## v3 Agent Discovery".
+
+Replacements made in README.md:
+- Added a "two different binaries" note: `kiro` = IDE launcher, `kiro-cli` = terminal agent runner.
+- Kiro CLI section: `kiro login` → `kiro-cli login` (×2); headless bullet reworded to `kiro-cli --no-interactive` (v2 engine only); added a "Kiro v3 (Early Access) — opt-in" callout (opt-in via `--v3`, runs alongside v2, back up `~/.kiro/sessions/`, re-run install.sh, verify with `kiro-cli agent list` + `kiro-cli --v3` then `/agent`; v3 requires TUI; CI full-trust via permissions-ci.yaml capability: all, not `--trust-all-tools`).
+- CLI Workflow block: `kiro agent run supervisor "..."` → `kiro-cli --v3 --agent supervisor` then describe task; kept supervisor auto-routing narrative.
+- Useful CLI Commands: `kiro agent list` → `kiro-cli agent list`; `kiro agent run supervisor/debugger "..."` → `kiro-cli --v3 --agent <name>`; `kiro --no-interactive agent run ...` → `kiro-cli --no-interactive --agent supervisor "..."` (v2-only note); added set-default example; added note that there is no `agent run` subcommand (only list/create/edit/validate/migrate/set-default).
+- Verify installation: `kiro agent list` → `kiro-cli agent list`; `kiro mcp list` → `kiro-cli mcp list`; smoke test → `kiro-cli --v3 --agent supervisor`.
+- Zoho triggering: `kiro agent run project-manager "..."` → `kiro-cli --v3 --agent project-manager`.
+
+Verified `settings/permissions-ci.yaml` exists before referencing it. Claude Code section left unchanged (separate toolchain).
