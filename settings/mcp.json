@@ -17,6 +17,30 @@
       },
       "disabled": false,
       "autoApprove": []
+    },
+    "aws-mcp": {
+      "command": "uvx",
+      "args": ["mcp-proxy-for-aws@latest", "https://aws-mcp.us-east-1.api.aws/mcp", "--metadata", "INSTALL_SOURCE=aws-cli"],
+      "env": {
+        "AWS_PROFILE": "default",
+        "AWS_REGION": "us-east-1",
+        "FASTMCP_LOG_LEVEL": "ERROR"
+      },
+      "timeout": 100000,
+      "transport": "stdio",
+      "disabled": false,
+      "autoApprove": []
+    },
+    "zoho": {
+      "command": "node",
+      "args": ["/path/to/zoho-projects-mcp/dist/index.js"],
+      "env": {
+        "ZOHO_CLIENT_ID": "your-client-id",
+        "ZOHO_CLIENT_SECRET": "your-client-secret",
+        "ZOHO_REFRESH_TOKEN": "your-refresh-token"
+      },
+      "disabled": false,
+      "autoApprove": []
     }
   }
 }

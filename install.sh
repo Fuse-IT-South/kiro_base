@@ -42,6 +42,14 @@ log_blank()   { echo ""; }
 
 KIRO_HOME="${HOME}/.kiro"
 REPO_SRC="${HOME}/.kiro-src"     # where the repo is cloned (separate from ~/.kiro)
+
+# Local test mode: set KIRO_LOCAL_INSTALL=1 to run the installer against THIS
+# checkout instead of cloning/pulling from GitHub. Lets you test unpushed branch
+# changes before merging. Default behaviour (clone/pull from main) is unchanged.
+if [[ -n "${KIRO_LOCAL_INSTALL:-}" ]]; then
+  REPO_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+
 REPO_SLUG="Fuse-IT-South/kiro_base"
 REPO_SSH="git@github.com:Fuse-IT-South/kiro_base.git"
 ERRORS=0
@@ -224,7 +232,9 @@ fi
 # ── Clone or Update Repository ────────────────────────────────────────────────
 log_section "Kiro Base Repository"
 
-if [[ -d "${REPO_SRC}/.git" ]]; then
+if [[ -n "${KIRO_LOCAL_INSTALL:-}" ]]; then
+  log_warning "LOCAL INSTALL MODE — installing from ${REPO_SRC} (no clone/pull/reset)."
+elif [[ -d "${REPO_SRC}/.git" ]]; then
   log_info "Repository already cached at ${REPO_SRC} — pulling latest changes..."
   if ! git -C "${REPO_SRC}" pull --ff-only 2>&1; then
     log_warning "Fast-forward pull failed (local changes?). Fetching and resetting to origin/main..."
@@ -255,7 +265,7 @@ fi
 
 # Re-exec from the freshly cloned/updated copy so we always run the latest
 # version of this script. KIRO_INSTALL_REEXEC guards against infinite loops.
-if [[ "${KIRO_INSTALL_REEXEC:-}" != "1" ]]; then
+if [[ "${KIRO_INSTALL_REEXEC:-}" != "1" && -z "${KIRO_LOCAL_INSTALL:-}" ]]; then
   export KIRO_INSTALL_REEXEC=1
   log_info "Re-executing from latest version at ${REPO_SRC}/install.sh..."
   exec bash "${REPO_SRC}/install.sh"
@@ -404,12 +414,14 @@ ENABLE_AWS=false
 ENABLE_AZURE=false
 ENABLE_FIGMA=false
 ENABLE_DART=false
+ENABLE_ZOHO=false
 # prompt_yesno exits non-zero when user says "n" — guard with || true so set -e
 # doesn't abort the script on a legitimate "no" answer.
 prompt_yesno "Enable AWS tooling? (aws-documentation MCP server)" "n"          && ENABLE_AWS=true    || true
 prompt_yesno "Enable Azure tooling? (azure-mcp)" "n"                           && ENABLE_AZURE=true  || true
 prompt_yesno "Enable Figma integration? (figma-developer-mcp)" "n"             && ENABLE_FIGMA=true  || true
 prompt_yesno "Enable Dart/Flutter tooling? (dart MCP server + dart-developer agent)" "n" && ENABLE_DART=true || true
+prompt_yesno "Enable Zoho Projects integration? (zoho MCP for the project-manager agent)" "n" && ENABLE_ZOHO=true || true
 
 # ── API Keys ──────────────────────────────────────────────────────────────────
 log_section "API Keys & Credentials"
@@ -458,6 +470,35 @@ if [[ "$ENABLE_AWS" == true ]]; then
     log_warning "AWS CLI not installed. Install from https://aws.amazon.com/cli/"
     log_info "Once installed, configure SSO profiles with: aws configure sso"
   fi
+
+  # AWS SSO profile for the default account — baked into the aws-mcp server config.
+  # Users can override this per project in .kiro/settings/mcp.json with a
+  # project-specific account SSO profile.
+  log_blank
+  log_prompt "AWS SSO Profile (default account)"
+  echo "  Name of the AWS SSO profile the aws-mcp server uses by default (e.g. my-account-admin)."
+  echo "  You can override this per project in .kiro/settings/mcp.json with a"
+  echo "  project-specific account SSO profile. Leave blank to use 'default'."
+  read -rp "  AWS_PROFILE [default]: " AWS_SSO_PROFILE
+  AWS_SSO_PROFILE="${AWS_SSO_PROFILE:-default}"
+  AWS_REGION="us-east-1"
+fi
+
+# Zoho Projects credentials — injected into the local zoho MCP server config only.
+if [[ "$ENABLE_ZOHO" == true ]]; then
+  log_blank
+  log_prompt "Zoho Projects Integration"
+  echo "  The project-manager agent uses a locally-built Zoho Projects MCP server."
+  echo "  Provide the path to its built entrypoint and your OAuth credentials."
+  echo "  See the Zoho Projects Integration section of the README for how to obtain these."
+  read -rp "  Path to zoho-projects-mcp dist/index.js: " ZOHO_MCP_PATH
+  ZOHO_MCP_PATH="${ZOHO_MCP_PATH:-/path/to/zoho-projects-mcp/dist/index.js}"
+  read -rp "  ZOHO_CLIENT_ID: " ZOHO_CLIENT_ID
+  read -rsp "  ZOHO_CLIENT_SECRET: " ZOHO_CLIENT_SECRET; echo
+  read -rsp "  ZOHO_REFRESH_TOKEN: " ZOHO_REFRESH_TOKEN; echo
+  ZOHO_CLIENT_ID="${ZOHO_CLIENT_ID:-your-client-id}"
+  ZOHO_CLIENT_SECRET="${ZOHO_CLIENT_SECRET:-your-client-secret}"
+  ZOHO_REFRESH_TOKEN="${ZOHO_REFRESH_TOKEN:-your-refresh-token}"
 fi
 
 # ── Clean Existing Installation ────────────────────────────────────────────────
@@ -654,6 +695,10 @@ if [[ "$ENABLE_AWS" == true ]]; then
   # AWS Documentation MCP server is a Python package on PyPI (awslabs.*),
   # launched with uvx — NOT an npm package. See https://pypi.org/project/awslabs.aws-documentation-mcp-server
   MCP_ENTRIES+=("$(generate_server_entry "aws-docs" "$PYTHON_RUNNER" "awslabs.aws-documentation-mcp-server@latest" "" "mcp/aws-documentation")")
+  # AWS MCP proxy (mcp-proxy-for-aws) — runs AWS operations through the user's SSO profile.
+  # AWS_PROFILE is the default-account SSO profile chosen during install; override per
+  # project in .kiro/settings/mcp.json. No tools auto-approved: AWS calls can be destructive.
+  MCP_ENTRIES+=("$(printf '    \"aws-mcp\": {\n      \"command\": \"uvx\",\n      \"args\": [\"mcp-proxy-for-aws@latest\", \"https://aws-mcp.us-east-1.api.aws/mcp\", \"--metadata\", \"INSTALL_SOURCE=aws-cli\"],\n      \"env\": {\n        \"AWS_PROFILE\": \"%s\",\n        \"AWS_REGION\": \"%s\",\n        \"FASTMCP_LOG_LEVEL\": \"ERROR\"\n      },\n      \"timeout\": 100000,\n      \"transport\": \"stdio\",\n      \"disabled\": false,\n      \"autoApprove\": []\n    }' "$AWS_SSO_PROFILE" "$AWS_REGION")")
 fi
 
 if [[ "$ENABLE_AZURE" == true ]]; then
@@ -662,6 +707,13 @@ fi
 
 if [[ "$ENABLE_FIGMA" == true ]]; then
   MCP_ENTRIES+=("$(generate_server_entry "figma" "$NODE_RUNNER" "figma-developer-mcp" ", \"--stdio\"")")
+fi
+
+if [[ "$ENABLE_ZOHO" == true ]]; then
+  # Zoho Projects MCP server — a locally-built Node server. Credentials are injected
+  # into the env block of the generated LOCAL config only; never the committed repo.
+  # No tools auto-approved: writing time logs / changing task status must prompt.
+  MCP_ENTRIES+=("$(printf '    "zoho": {\n      "command": "node",\n      "args": ["%s"],\n      "env": {\n        "ZOHO_CLIENT_ID": "%s",\n        "ZOHO_CLIENT_SECRET": "%s",\n        "ZOHO_REFRESH_TOKEN": "%s"\n      },\n      "disabled": false,\n      "autoApprove": []\n    }' "$ZOHO_MCP_PATH" "$ZOHO_CLIENT_ID" "$ZOHO_CLIENT_SECRET" "$ZOHO_REFRESH_TOKEN")")
 fi
 
 if [[ "$ENABLE_DART" == true ]]; then
@@ -739,6 +791,20 @@ generate_agent() {
 }
 
 AGENT_COUNT=0
+
+# The @aws-mcp MCP tool is wired into implementer agents (developer, dart-developer)
+# only when AWS tooling is enabled, since the aws-mcp MCP server is only present then.
+AWS_AGENT_TOOL=""
+if [[ "$ENABLE_AWS" == true ]]; then
+  AWS_AGENT_TOOL=',"@aws-mcp"'
+fi
+
+# The @zoho MCP tool is wired into the project-manager agent only when Zoho
+# integration is enabled, since the zoho MCP server is only present then.
+ZOHO_AGENT_TOOL=""
+if [[ "$ENABLE_ZOHO" == true ]]; then
+  ZOHO_AGENT_TOOL=',"@zoho"'
+fi
 
 # ── Design pipeline ───────────────────────────────────────────────────────────
 
@@ -872,8 +938,8 @@ generate_agent "developer" '{
   "description": "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs.",
   "welcomeMessage": "Provide the task name and your specific sub-task. I will read the plan and implement it.",
   "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7"],
-  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7"],
+  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7"'"${AWS_AGENT_TOOL}"'],
+  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7"'"${AWS_AGENT_TOOL}"'],
   "hooks": {
     "agentSpawn": [{"command": "git status --short && echo '"'"'---'"'"' && git branch --show-current"}]
   },
@@ -895,8 +961,8 @@ generate_agent "dart-developer" '{
   "description": "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code — Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs.",
   "welcomeMessage": "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it.",
   "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7"],
-  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7"],
+  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7"'"${AWS_AGENT_TOOL}"'],
+  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7"'"${AWS_AGENT_TOOL}"'],
   "hooks": {
     "agentSpawn": [{"command": "git status --short && echo '"'"'---'"'"' && git branch --show-current"}]
   },
@@ -1024,8 +1090,8 @@ generate_agent "project-manager" '{
   "description": "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks.",
   "welcomeMessage": "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there.",
   "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","web_fetch","grep","glob"],
-  "allowedTools": ["fs_read","fs_write","web_fetch","grep","glob"],
+  "tools": ["fs_read","fs_write","web_fetch","grep","glob"'"${ZOHO_AGENT_TOOL}"'],
+  "allowedTools": ["fs_read","fs_write","web_fetch","grep","glob"'"${ZOHO_AGENT_TOOL}"'],
   "hooks": {},
   "mcpServers": {},
   "useLegacyMcpJson": true,

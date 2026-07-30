@@ -53,6 +53,19 @@ bash ~/.kiro-src/install.sh
 bash ~/.kiro-src/install.sh
 ```
 
+### Testing local changes
+
+To test uncommitted or unpushed changes in your local clone without the installer
+pulling from GitHub, run it in local mode from the repo directory:
+
+```bash
+KIRO_LOCAL_INSTALL=1 bash install.sh
+```
+
+This installs from your current checkout (current branch and all unpushed changes)
+instead of cloning/pulling `main` into `~/.kiro-src`, and skips the self-update
+re-exec. It still writes to `~/.kiro` as usual.
+
 ---
 
 ## Windows (PowerShell)
@@ -100,6 +113,8 @@ The installer will:
 - Ask how you want to run Python MCP servers (uvx / Docker / Podman)
 - Ask which optional components to enable (AWS, Azure, Figma)
 - Prompt for a Figma API token if enabled
+- Prompt for a default-account AWS SSO profile name if AWS tooling is enabled (used as AWS_PROFILE for the aws-mcp server)
+- Prompt for Zoho Projects credentials (client ID, secret, refresh token) and the local zoho MCP server path if Zoho integration is enabled
 - Install steering documents, hooks, skills, and agent definitions to `~/.kiro/`
 
 Idempotent — safe to re-run to update or reconfigure.
@@ -109,6 +124,8 @@ Idempotent — safe to re-run to update or reconfigure.
 ## Kiro IDE vs Kiro CLI — Choose Based on Preference
 
 Both Kiro IDE and Kiro CLI share the **same `~/.kiro` configuration** — the same agents, steering documents, MCP servers, and hooks are active in both. The choice between them is purely about how you prefer to work, not about the tasks you can perform.
+
+> **Also available: Claude Code.** This repo ships a parallel Claude Code layer (`.claude/` directory + `CLAUDE.md`) so you can run the same 14 agents inside Claude Code instead of — or alongside — Kiro. See [Using These Agents in Claude Code](#using-these-agents-in-claude-code) below.
 
 ### Kiro IDE
 
@@ -302,8 +319,10 @@ The installer configures MCP servers based on your chosen runtimes and enabled i
 | `context7` | Local (Node.js) | Up-to-date library and framework documentation |
 | `github-grep` | Remote (HTTP) | Search public GitHub code — no token required |
 | `aws-docs` | Local (Node.js) | AWS service documentation — optional |
+| `aws-mcp` | Local (Python) | AWS MCP proxy (`mcp-proxy-for-aws`) — runs AWS operations through your SSO profile; optional; wired into the developer and dart-developer agents |
 | `azure` | Local (Node.js) | Azure SDK and documentation — optional |
 | `figma` | Local (Node.js) | Figma design file access — optional |
+| `zoho` | Local (Node.js) | Zoho Projects task tracking + time logs for the project-manager agent — optional; locally-built server, credentials prompted at install |
 
 Remote MCP servers (`github-grep`) require no local runtime — they connect over HTTP/SSE.
 
@@ -413,6 +432,28 @@ Define formatting, naming, and structural conventions specific to this project.
 
 For project-specific MCP servers (e.g. AWS), create `.kiro/settings/mcp.json` in the project root.
 
+To point `aws-mcp` at a different AWS account, override `AWS_PROFILE` in the project's `.kiro/settings/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "aws-mcp": {
+      "command": "uvx",
+      "args": ["mcp-proxy-for-aws@latest", "https://aws-mcp.us-east-1.api.aws/mcp", "--metadata", "INSTALL_SOURCE=aws-cli"],
+      "env": {
+        "AWS_PROFILE": "my-project-account-admin",
+        "AWS_REGION": "us-east-1",
+        "FASTMCP_LOG_LEVEL": "ERROR"
+      },
+      "timeout": 100000,
+      "transport": "stdio",
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}
+```
+
 ---
 
 ## Zoho Projects Integration
@@ -460,6 +501,8 @@ curl -X POST https://accounts.zoho.com/oauth/v2/token \
 The response contains an `access_token` (short-lived) and a `refresh_token` (persistent). Keep the refresh token safe — it does not expire unless revoked.
 
 **Step 4 — Set environment variables**
+
+> **Using the installer?** If you enabled Zoho integration when running `install.sh`, the installer already prompted for these values and injected them directly into the `zoho` MCP server env block in `~/.kiro/settings/mcp.json`. The shell-RC export step below is optional in that case — the credentials are already wired into the local config. You only need to set the shell variables if you want them available to other tools outside Kiro, or if you ran the installer before enabling Zoho and need to add them manually.
 
 macOS / Linux — add to `~/.zshrc` or `~/.bashrc`:
 
@@ -540,3 +583,142 @@ MIT License — feel free to use and modify for your own projects.
 
 - **Issues**: Report bugs or request features via GitHub Issues
 - **Discussions**: Share customisations and ask questions
+
+---
+
+## Using These Agents in Claude Code
+
+This repository includes a parallel Claude Code layer alongside the Kiro configuration. No Kiro files were modified — both toolchains coexist.
+
+### Installing Claude Code
+
+Install the Claude Code CLI before copying the config layer into your project.
+
+```bash
+# npm (all platforms)
+npm install -g @anthropic-ai/claude-code
+
+# Native installer — macOS / Linux
+curl -fsSL https://claude.ai/install.sh | bash
+
+# Windows (PowerShell)
+irm https://claude.ai/install.ps1 | iex
+```
+
+Then run `claude` to start. Authentication happens on first run — you will be prompted to sign in with an Anthropic account (Claude subscription or API key).
+
+For full setup details see the [official docs](https://docs.anthropic.com/en/docs/claude-code/setup).
+
+### `.claude/` Layout
+
+```
+.claude/
+├── agents/               # 14 sub-agent definitions (YAML frontmatter + prompt)
+│   ├── supervisor.md
+│   ├── designer.md
+│   ├── planner.md
+│   ├── developer.md
+│   ├── dart-developer.md
+│   ├── simplifier.md
+│   ├── reviewer.md
+│   ├── tester.md
+│   ├── debugger.md
+│   ├── researcher.md
+│   ├── council-master.md
+│   ├── councillor-a.md
+│   ├── councillor-b.md
+│   └── councillor-c.md
+├── rules/                # 12 rule files (Kiro steering docs → Claude Code rules)
+│   ├── aws-cli-best-practices.md
+│   ├── cdk-best-practices.md
+│   ├── development-standards.md
+│   ├── docker-best-practices.md   ← paths scoped to Dockerfile* / docker-compose*
+│   ├── git-best-practices.md
+│   ├── mcp-best-practices.md
+│   ├── python-best-practices.md   ← paths scoped to **/*.py
+│   ├── react-best-practices.md    ← paths scoped to **/*.tsx / **/*.jsx
+│   ├── security-best-practices.md
+│   ├── testing-best-practices.md
+│   ├── typescript-best-practices.md
+│   └── workbench-protocol.md
+├── skills/cartography/
+│   ├── SKILL.md          # Adapted cartography skill
+│   └── scripts/
+│       └── cartographer.py
+└── settings.json         # Hooks + permissions
+CLAUDE.md                 # Root context file (loaded into every session)
+.mcp.json                 # MCP server configuration
+```
+
+### How Auto-Routing Differs from the Kiro Supervisor Pipeline
+
+**Kiro CLI** enforces a hard pipeline. Every request must go through `supervisor`, which calls agents in a fixed sequence. The user cannot bypass this.
+
+**Claude Code** auto-routes to sub-agents based on their `description` fields. If your request matches a specialist agent's description well enough, Claude Code may invoke that agent directly — without going through supervisor.
+
+**Practical difference**:
+- In Kiro: `supervisor` always runs first, coordinates every wave, and presents results.
+- In Claude Code: Simple requests may go directly to `developer` or `researcher`. Complex multi-wave tasks benefit from explicitly invoking `supervisor` first.
+
+**Recommendation**: For any non-trivial task, start with: `@supervisor Build me [feature]`. The supervisor will run discovery, call designer, get plan confirmation, and orchestrate waves exactly as described in the pipeline. For standalone lookups or quick fixes, calling a specialist directly is fine.
+
+### Install for a Project
+
+Copy the Claude Code layer into your project:
+
+```bash
+# Clone this repo first if you haven't
+git clone git@github.com:Fuse-IT-South/kiro_base.git ~/.kiro-src
+
+# Copy the Claude Code layer into your project
+cp -r ~/.kiro-src/.claude /path/to/your/project/
+cp ~/.kiro-src/CLAUDE.md /path/to/your/project/
+cp ~/.kiro-src/.mcp.json /path/to/your/project/
+```
+
+### Install Globally (all Claude Code projects)
+
+To make the agents and rules available across all your Claude Code projects:
+
+```bash
+mkdir -p ~/.claude/agents ~/.claude/rules ~/.claude/skills/cartography/scripts
+
+# Agents
+cp ~/.kiro-src/.claude/agents/* ~/.claude/agents/
+
+# Rules
+cp ~/.kiro-src/.claude/rules/* ~/.claude/rules/
+
+# Skill
+cp ~/.kiro-src/.claude/skills/cartography/SKILL.md ~/.claude/skills/cartography/
+cp ~/.kiro-src/.claude/skills/cartography/scripts/cartographer.py ~/.claude/skills/cartography/scripts/
+
+# MCP servers (merge with existing ~/.claude/mcp.json if it exists)
+cp ~/.kiro-src/.mcp.json ~/.claude/mcp.json
+```
+
+> **Note**: Global agents in `~/.claude/agents/` are available in all projects. Project-level `.claude/agents/` take precedence for name conflicts.
+
+### MCP Server Requirements
+
+`.mcp.json` uses `uvx` to run MCP servers. Install `uv` first:
+
+```bash
+# macOS
+brew install uv
+
+# Or via pip
+pip install uv
+```
+
+Servers download automatically on first use — no separate install step needed.
+
+### Model Mapping
+
+| Kiro model label | Claude Code model |
+|---|---|
+| Sonnet | `claude-sonnet` |
+| Opus | `claude-opus` |
+
+Supervisor, designer, planner, developer, dart-developer, simplifier, reviewer, tester, debugger, and researcher use `claude-sonnet`. Council-master, councillor-a, councillor-b, and councillor-c use `claude-opus`.
+
