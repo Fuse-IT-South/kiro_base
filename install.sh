@@ -558,13 +558,12 @@ for doc in "${STEERING_FILES[@]}"; do
   fi
 done
 
-#  Hooks
-inject_caveman_hook() {
-  local f="$1"
-  jq --arg hook "${KIRO_HOME}/hooks/caveman.sh" \
-    '.hooks.agentSpawn = (.hooks.agentSpawn // []) + [{ command: $hook }]' \
-    "$f" > "${f}.tmp" && mv "${f}.tmp" "$f"
-}
+# ── Model name variables (v3) ─────────────────────────────────────────────────
+# Parameterised so version bumps require a single-line change.
+# v3 accepts 4.6 / 4.8 / 5 suffix variants; update here when promoting.
+# TODO(v3-GA): confirm exact model IDs once v3 exits Early Access.
+MODEL_SONNET="claude-sonnet-4.6"
+MODEL_OPUS="claude-opus-4.6"
 
 
 # ── MCP Configuration (generated inline — no python3 required) ────────────────
@@ -772,21 +771,93 @@ for md in "${AGENTS_SRC}"/*.md; do
   cp "$md" "${KIRO_HOME}/agents/$(basename "$md")"
 done
 
-# Generate agent JSON configs from prompt files
-# Each JSON references the .md file rather than inlining the prompt text.
+# Generate agent config files in Kiro v3 format: Markdown + YAML frontmatter.
+# The source agents/<name>.md (prompt body) stays UNCHANGED.
+# Output: ~/.kiro/agents/<name>.md = YAML frontmatter block + prompt body.
+#
+# Usage: generate_agent <name> \
+#           <description> <model> <tools_yaml_list> \
+#           <mcp_servers_yaml_block> <resources_yaml_list> \
+#           <permissions_yaml_block> [welcome_message]
+#
+# tools_yaml_list      : space-separated tags, e.g. "read write shell web subagent @context7"
+# mcp_servers_yaml_block: pre-indented YAML lines for mcpServers (empty string = "  {}")
+# resources_yaml_list  : newline-separated "  - file://..." lines
+# permissions_yaml_block: pre-indented YAML for permissions.rules (empty string = no block)
+# welcome_message      : optional; omit or pass "" to skip the field
 generate_agent() {
-  local name="$1"; shift
-  local config="$1"; shift   # JSON object string with all agent config fields
-  local prompt_path="${KIRO_HOME}/agents/${name}.md"
-  
-  if [[ ! -f "$prompt_path" ]]; then
-    log_error "Missing prompt file: ${prompt_path}"
+  local name="$1"
+  local description="$2"
+  local model="$3"
+  local tools_list="$4"          # space-separated v3 tags
+  local mcp_block="$5"           # YAML lines for mcpServers section
+  local resources_list="$6"      # newline-separated resource lines
+  local permissions_block="$7"   # YAML lines for permissions section
+  local welcome="${8:-}"
+
+  local src_prompt="${REPO_SRC}/agents/${name}.md"
+  local out_file="${KIRO_HOME}/agents/${name}.md"
+
+  if [[ ! -f "$src_prompt" ]]; then
+    log_error "Missing source prompt file: ${src_prompt}"
     INSTALL_ERRORS=$((INSTALL_ERRORS + 1))
     return 1
   fi
-  echo "$config" | jq --arg p "file://~/.kiro/agents/${name}.md" '. + {prompt: $p}' \
-    > "${KIRO_HOME}/agents/${name}.json"
-  inject_caveman_hook "${KIRO_HOME}/agents/${name}.json"
+
+  # Build the tools YAML list
+  local tools_yaml=""
+  for tag in $tools_list; do
+    tools_yaml+="  - ${tag}"$'\n'
+  done
+
+  # Model field: null becomes empty (omitted) in YAML — use default model
+  local model_line
+  if [[ -z "$model" || "$model" == "null" ]]; then
+    model_line="model:"
+  else
+    model_line="model: ${model}"
+  fi
+
+  # welcomeMessage field (optional)
+  local welcome_line=""
+  if [[ -n "$welcome" ]]; then
+    # Escape any single-quotes in the welcome message
+    local esc_welcome="${welcome//\'/\'\'}"
+    welcome_line="welcomeMessage: '${esc_welcome}'"$'\n'
+  fi
+
+  # mcpServers block: use provided block or empty map
+  local mcp_yaml
+  if [[ -n "$mcp_block" ]]; then
+    mcp_yaml="mcpServers:"$'\n'"${mcp_block}"
+  else
+    mcp_yaml="mcpServers: {}"
+  fi
+
+  # permissions block (optional — assessment agents have no rules)
+  local perms_yaml=""
+  if [[ -n "$permissions_block" ]]; then
+    perms_yaml="permissions:"$'\n'"  rules:"$'\n'"${permissions_block}"$'\n'
+  fi
+
+  # Write combined file: frontmatter + prompt body
+  {
+    echo "---"
+    echo "name: ${name}"
+    printf 'description: %s\n' "${description}"
+    echo "${model_line}"
+    echo "tools:"
+    printf '%s' "${tools_yaml}"
+    printf '%s\n' "${mcp_yaml}"
+    echo "resources:"
+    printf '%s' "${resources_list}"
+    printf '%s' "${perms_yaml}"
+    [[ -n "$welcome_line" ]] && printf '%s' "${welcome_line}"
+    echo "---"
+    echo ""
+    cat "${src_prompt}"
+  } > "${out_file}"
+
   log_success "${name}"
 }
 
@@ -796,313 +867,314 @@ AGENT_COUNT=0
 # only when AWS tooling is enabled, since the aws-mcp MCP server is only present then.
 AWS_AGENT_TOOL=""
 if [[ "$ENABLE_AWS" == true ]]; then
-  AWS_AGENT_TOOL=',"@aws-mcp"'
+  AWS_AGENT_TOOL=" @aws-mcp"
 fi
 
 # The @zoho MCP tool is wired into the project-manager agent only when Zoho
 # integration is enabled, since the zoho MCP server is only present then.
 ZOHO_AGENT_TOOL=""
 if [[ "$ENABLE_ZOHO" == true ]]; then
-  ZOHO_AGENT_TOOL=',"@zoho"'
+  ZOHO_AGENT_TOOL=" @zoho"
 fi
 
 # ── Design pipeline ───────────────────────────────────────────────────────────
 
-generate_agent "supervisor" '{
-  "name": "supervisor",
-  "description": "Single entry point for all work. Handles discovery conversation, classifies requests, and orchestrates all other agents. The only agent you need to call directly.",
-  "welcomeMessage": "What would you like to build or fix? Describe what you need and I will take it from here.",
-  "model": null,
-  "tools": ["fs_read","grep","glob","subagent"],
-  "allowedTools": ["fs_read","grep","glob","subagent"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "file://.workbench/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "supervisor" \
+  "Single entry point for all work. Handles discovery conversation, classifies requests, and orchestrates all other agents. The only agent you need to call directly." \
+  "" \
+  "read subagent" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.workbench/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "" \
+  "What would you like to build or fix? Describe what you need and I will take it from here." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
 
-generate_agent "designer" '{
-  "name": "designer",
-  "description": "Software architect and spec writer. Called by supervisor when a new feature needs a design. Asks clarifying questions, makes architectural decisions, and produces specs in .workbench/.",
-  "welcomeMessage": "Describe what you want to build and I will produce a clear spec for it.",
-  "model": "claude-opus-4.6",
-  "tools": ["web_search","web_fetch","fs_read","fs_write","subagent","grep","glob"],
-  "allowedTools": ["web_search","web_fetch","fs_read","fs_write","subagent","grep","glob"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "designer" \
+  "Software architect and spec writer. Called by supervisor when a new feature needs a design. Asks clarifying questions, makes architectural decisions, and produces specs in .workbench/." \
+  "${MODEL_OPUS}" \
+  "read write web subagent" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "" \
+  "Describe what you want to build and I will produce a clear spec for it." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
 
 # ── Council ───────────────────────────────────────────────────────────────────
 
-generate_agent "council-master" '{
-  "name": "council-master",
-  "description": "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil'\''s advocate) then synthesises a single recommendation.",
-  "welcomeMessage": "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints.",
-  "model": "claude-opus-4.6",
-  "tools": ["fs_read","fs_write","grep","glob"],
-  "allowedTools": ["fs_read","fs_write","grep","glob"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "council-master" \
+  "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil's advocate) then synthesises a single recommendation." \
+  "${MODEL_OPUS}" \
+  "read write" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "" \
+  "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
 
-generate_agent "councillor-a" '{
-  "name": "councillor-a",
-  "description": "Architecture and security perspective on the council. Evaluates structural soundness, scalability, and security implications of technical decisions.",
-  "welcomeMessage": "Provide the decision question and context. I will assess it from an architecture and security perspective.",
-  "model": "claude-opus-4.6",
-  "tools": ["fs_read","grep","glob"],
-  "allowedTools": ["fs_read","grep","glob"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "councillor-a" \
+  "Architecture and security perspective on the council. Evaluates structural soundness, scalability, and security implications of technical decisions." \
+  "${MODEL_OPUS}" \
+  "read" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n')" \
+  "" \
+  "Provide the decision question and context. I will assess it from an architecture and security perspective." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
 
-generate_agent "councillor-b" '{
-  "name": "councillor-b",
-  "description": "Pragmatism and ecosystem perspective on the council. Focuses on developer experience, ecosystem health, cost, and incremental delivery.",
-  "welcomeMessage": "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective.",
-  "model": "claude-opus-4.6",
-  "tools": ["fs_read","grep","glob"],
-  "allowedTools": ["fs_read","grep","glob"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "councillor-b" \
+  "Pragmatism and ecosystem perspective on the council. Focuses on developer experience, ecosystem health, cost, and incremental delivery." \
+  "${MODEL_OPUS}" \
+  "read" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n')" \
+  "" \
+  "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
 
-generate_agent "councillor-c" '{
-  "name": "councillor-c",
-  "description": "Devil'\''s advocate on the council. Probes failure modes, threat models, and unvalidated assumptions in technical decisions.",
-  "welcomeMessage": "Provide the decision question and context. I will stress-test it for failure modes and hidden risks.",
-  "model": "claude-opus-4.6",
-  "tools": ["fs_read","grep","glob"],
-  "allowedTools": ["fs_read","grep","glob"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "councillor-c" \
+  "Devil's advocate on the council. Probes failure modes, threat models, and unvalidated assumptions in technical decisions." \
+  "${MODEL_OPUS}" \
+  "read" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n')" \
+  "" \
+  "Provide the decision question and context. I will stress-test it for failure modes and hidden risks." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
 
 # ── Implementation pipeline ───────────────────────────────────────────────────
 
-generate_agent "planner" '{
-  "name": "planner",
-  "description": "Codebase investigator and execution planner in one. Maps the project structure and conventions, then produces a wave-based execution plan. Called by supervisor before any implementation begins.",
-  "welcomeMessage": "Provide the task name and request. I will map the codebase and produce an execution plan.",
-  "model": "claude-opus-4.6",
-  "tools": ["fs_read","fs_write","shell","grep","glob","web_search","web_fetch"],
-  "allowedTools": ["fs_read","fs_write","shell","grep","glob","web_search","web_fetch"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "planner" \
+  "Codebase investigator and execution planner in one. Maps the project structure and conventions, then produces a wave-based execution plan. Called by supervisor before any implementation begins." \
+  "${MODEL_OPUS}" \
+  "read write shell web" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "" \
+  "Provide the task name and request. I will map the codebase and produce an execution plan." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
 
-generate_agent "developer" '{
-  "name": "developer",
-  "description": "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs.",
-  "welcomeMessage": "Provide the task name and your specific sub-task. I will read the plan and implement it.",
-  "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7"'"${AWS_AGENT_TOOL}"'],
-  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7"'"${AWS_AGENT_TOOL}"'],
-  "hooks": {
-    "agentSpawn": [{"command": "git status --short && echo '"'"'---'"'"' && git branch --show-current"}]
-  },
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+# Developer permissions: allow shell for common dev commands; deny sensitive paths for all agents.
+_DEV_PERMS="$(cat <<'PERMS'
+    - capability: shell
+      effect: allow
+      match:
+        - "git *"
+        - "npm *"
+        - "npx *"
+        - "node *"
+        - "python *"
+        - "uvx *"
+        - "pytest *"
+    - capability: fs_write
+      effect: allow
+      match:
+        - "src/**"
+        - "tests/**"
+        - ".workbench/**"
+        - "hooks/**"
+        - "agents/**"
+        - "steering/**"
+        - "skills/**"
+        - "settings/**"
+        - "*.md"
+        - "*.sh"
+        - "*.ps1"
+        - "*.json"
+        - "*.yaml"
+        - "*.yml"
+    - capability: fs_write
+      effect: deny
+      match:
+        - ".env"
+        - "secrets/**"
+        - "~/.kiro/settings/**"
+PERMS
+)"
+
+generate_agent "developer" \
+  "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs." \
+  "${MODEL_SONNET}" \
+  "read write shell web subagent @context7${AWS_AGENT_TOOL} @builtin" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "${_DEV_PERMS}" \
+  "Provide the task name and your specific sub-task. I will read the plan and implement it." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
+# TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
 
 # Dart/Flutter specialist — only installed when Dart tooling is enabled, since
 # it depends on the dart MCP server (which needs the Dart SDK on PATH).
 if [[ "$ENABLE_DART" == true ]]; then
-generate_agent "dart-developer" '{
-  "name": "dart-developer",
-  "description": "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code — Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs.",
-  "welcomeMessage": "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it.",
-  "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7"'"${AWS_AGENT_TOOL}"'],
-  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7"'"${AWS_AGENT_TOOL}"'],
-  "hooks": {
-    "agentSpawn": [{"command": "git status --short && echo '"'"'---'"'"' && git branch --show-current"}]
-  },
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "dart-developer" \
+  "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code — Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs." \
+  "${MODEL_SONNET}" \
+  "read write shell web @dart @context7${AWS_AGENT_TOOL} @builtin" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "${_DEV_PERMS}" \
+  "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
+# TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
 fi
 
-generate_agent "reviewer" '{
-  "name": "reviewer",
-  "description": "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md.",
-  "welcomeMessage": "Provide the task name. I will refine and review the implemented code.",
-  "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","shell","grep","glob"],
-  "allowedTools": ["fs_read","fs_write","shell","grep","glob"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+# Reviewer: reads and writes (review.md output) but no shell execution on arbitrary commands.
+# Deny sensitive write paths.
+_REVIEWER_PERMS="$(cat <<'PERMS'
+    - capability: shell
+      effect: allow
+      match:
+        - "git *"
+    - capability: fs_write
+      effect: deny
+      match:
+        - ".env"
+        - "secrets/**"
+        - "~/.kiro/settings/**"
+PERMS
+)"
 
-generate_agent "simplifier" '{
-  "name": "simplifier",
-  "description": "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md.",
-  "welcomeMessage": "Provide the task name. I will simplify the recently changed code without altering its behaviour.",
-  "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","shell","grep","glob","code","@git"],
-  "allowedTools": ["fs_read","fs_write","shell","grep","glob","code","@git"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "reviewer" \
+  "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md." \
+  "${MODEL_SONNET}" \
+  "read write shell" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "${_REVIEWER_PERMS}" \
+  "Provide the task name. I will refine and review the implemented code." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
 
-generate_agent "tester" '{
-  "name": "tester",
-  "description": "QA engineer. Designs and writes tests for implemented code, analyses coverage gaps, and verifies behaviour. Follows existing testing framework and patterns. Produces test-notes.md.",
-  "welcomeMessage": "Provide the task name. I will write tests for the implemented code.",
-  "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","shell","grep","glob"],
-  "allowedTools": ["fs_read","fs_write","shell","grep","glob"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+# Simplifier uses git MCP for diffing; needs write for refactored files.
+_SIMPLIFIER_PERMS="$(cat <<'PERMS'
+    - capability: shell
+      effect: allow
+      match:
+        - "git *"
+        - "npm *"
+        - "npx *"
+        - "node *"
+        - "python *"
+        - "uvx *"
+        - "pytest *"
+    - capability: fs_write
+      effect: allow
+      match:
+        - "src/**"
+        - "tests/**"
+        - ".workbench/**"
+        - "*.md"
+        - "*.ts"
+        - "*.js"
+        - "*.py"
+    - capability: fs_write
+      effect: deny
+      match:
+        - ".env"
+        - "secrets/**"
+        - "~/.kiro/settings/**"
+PERMS
+)"
 
-generate_agent "debugger" '{
-  "name": "debugger",
-  "description": "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code.",
-  "welcomeMessage": "Provide the task name and a description of the issue. I will investigate and confirm the root cause.",
-  "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","shell","grep","glob"],
-  "allowedTools": ["fs_read","shell","grep","glob"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "simplifier" \
+  "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md." \
+  "${MODEL_SONNET}" \
+  "read write shell @git @builtin" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "${_SIMPLIFIER_PERMS}" \
+  "Provide the task name. I will simplify the recently changed code without altering its behaviour." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
+# TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
 
-generate_agent "researcher" '{
-  "name": "researcher",
-  "description": "Research specialist covering API documentation, web and technical research, and academic deep dives. Uses Context7 for official docs, web search for broader coverage, and the Feynman technique for complex concepts.",
-  "welcomeMessage": "What do you need to research? Library docs, a technical concept, or a specific paper — I will find it and explain it clearly.",
-  "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","web_search","web_fetch","grep","glob"],
-  "allowedTools": ["fs_read","fs_write","web_search","web_fetch","grep","glob"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+# Assessment-only agents (tester, debugger, researcher, documenter, project-manager)
+# get NO fs_write allow beyond the universal deny for sensitive paths.
+_READONLY_PERMS="$(cat <<'PERMS'
+    - capability: fs_write
+      effect: deny
+      match:
+        - ".env"
+        - "secrets/**"
+        - "~/.kiro/settings/**"
+PERMS
+)"
 
-generate_agent "documenter" '{
-  "name": "documenter",
-  "description": "Documentation specialist. Generates and maintains incremental project documentation after implementation work is completed. Reads implementation files and produces clear domain docs in docs/.",
-  "welcomeMessage": "Provide the task name and developer report. I will document what was built.",
-  "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","grep","glob"],
-  "allowedTools": ["fs_read","fs_write","grep","glob"],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "tester" \
+  "QA engineer. Designs and writes tests for implemented code, analyses coverage gaps, and verifies behaviour. Follows existing testing framework and patterns. Produces test-notes.md." \
+  "${MODEL_SONNET}" \
+  "read write shell" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(cat <<'PERMS'
+    - capability: shell
+      effect: allow
+      match:
+        - "npm *"
+        - "npx *"
+        - "node *"
+        - "python *"
+        - "pytest *"
+        - "git *"
+    - capability: fs_write
+      effect: allow
+      match:
+        - "tests/**"
+        - "test/**"
+        - "__tests__/**"
+        - ".workbench/**"
+        - "*.test.ts"
+        - "*.test.js"
+        - "*.spec.ts"
+        - "*.spec.js"
+        - "*.test.py"
+    - capability: fs_write
+      effect: deny
+      match:
+        - ".env"
+        - "secrets/**"
+        - "~/.kiro/settings/**"
+PERMS
+)" \
+  "Provide the task name. I will write tests for the implemented code." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
 
-generate_agent "project-manager" '{
-  "name": "project-manager",
-  "description": "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks.",
-  "welcomeMessage": "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there.",
-  "model": "claude-sonnet-4.6",
-  "tools": ["fs_read","fs_write","web_fetch","grep","glob"'"${ZOHO_AGENT_TOOL}"'],
-  "allowedTools": ["fs_read","fs_write","web_fetch","grep","glob"'"${ZOHO_AGENT_TOOL}"'],
-  "hooks": {},
-  "mcpServers": {},
-  "useLegacyMcpJson": true,
-  "resources": [
-    "file://~/.kiro/steering/**/*.md",
-    "file://.kiro/steering/**/*.md",
-    "file://.workbench/**/*.md",
-    "skill://~/.kiro/skills/*/SKILL.md",
-    "skill://.kiro/skills/*/SKILL.md"
-  ]
-}' && AGENT_COUNT=$((AGENT_COUNT + 1))
+generate_agent "debugger" \
+  "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code." \
+  "${MODEL_SONNET}" \
+  "read shell" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "${_READONLY_PERMS}" \
+  "Provide the task name and a description of the issue. I will investigate and confirm the root cause." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
+
+generate_agent "researcher" \
+  "Research specialist covering API documentation, web and technical research, and academic deep dives. Uses Context7 for official docs, web search for broader coverage, and the Feynman technique for complex concepts." \
+  "${MODEL_SONNET}" \
+  "read write web" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "${_READONLY_PERMS}" \
+  "What do you need to research? Library docs, a technical concept, or a specific paper — I will find it and explain it clearly." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
+
+generate_agent "documenter" \
+  "Documentation specialist. Generates and maintains incremental project documentation after implementation work is completed. Reads implementation files and produces clear domain docs in docs/." \
+  "${MODEL_SONNET}" \
+  "read write" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "${_READONLY_PERMS}" \
+  "Provide the task name and developer report. I will document what was built." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
+
+generate_agent "project-manager" \
+  "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks." \
+  "${MODEL_SONNET}" \
+  "read write web${ZOHO_AGENT_TOOL}" \
+  "" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.workbench/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "${_READONLY_PERMS}" \
+  "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there." \
+  && AGENT_COUNT=$((AGENT_COUNT + 1))
 
 
 # ── Skills ────────────────────────────────────────────────────────────────────

@@ -392,6 +392,7 @@ $EnableAws    = Read-YesNo "Enable AWS tooling? (aws-documentation MCP server)" 
 $EnableAzure  = Read-YesNo "Enable Azure tooling? (azure-mcp)" "n"
 $EnableFigma  = Read-YesNo "Enable Figma integration? (figma-developer-mcp)" "n"
 $EnableDart   = Read-YesNo "Enable Dart/Flutter tooling? (dart MCP server + dart-developer agent)" "n"
+$EnableZoho   = Read-YesNo "Enable Zoho Projects integration? (zoho MCP for the project-manager agent)" "n"
 
 
 # -- API Keys ------------------------------------------------------------------
@@ -608,14 +609,20 @@ try {
     $InstallErrors++
 }
 
+# -- Model name variables (v3) -------------------------------------------------
+# Parameterised so version bumps require a single-line change.
+# v3 accepts 4.6 / 4.8 / 5 suffix variants; update here when promoting.
+# TODO(v3-GA): confirm exact model IDs once v3 exits Early Access.
+$ModelSonnet = "claude-sonnet-4.6"
+$ModelOpus   = "claude-opus-4.6"
+
 # -- Agents --------------------------------------------------------------------
 Write-Blank
 Write-Info "Installing agent definitions..."
 $AgentsSrc = "$RepoSrc\agents"
 $HooksSrc  = "$RepoSrc\hooks"
 
-# Copy hook scripts so the paths injected into agent JSONs actually resolve
-$CavemanHook = "$KiroHome\hooks\caveman.sh"
+# Copy hook scripts so the paths injected into agent configs actually resolve
 if (Test-Path $HooksSrc) {
     Get-ChildItem "$HooksSrc\*" -File | ForEach-Object {
         Copy-Item $_.FullName "$KiroHome\hooks\$($_.Name)" -Force
@@ -625,41 +632,78 @@ if (Test-Path $HooksSrc) {
     Write-Warn "No hooks directory found at $HooksSrc -- skipping"
 }
 
-# Copy agent prompt files (.md) -- these are the source of truth
+# Copy agent prompt files (.md) -- these are the source of truth (prompt body only)
 Get-ChildItem "$AgentsSrc\*.md" | ForEach-Object {
     Copy-Item $_.FullName "$KiroHome\agents\$($_.Name)" -Force
 }
 
-# Generate agent JSON configs from prompt files.
-# Each JSON references the .md file rather than inlining the prompt text.
-function New-AgentJson {
-    param([string]$Name, [hashtable]$Config)
-    $promptPath = "$KiroHome\agents\$Name.md"
-    if (-not (Test-Path $promptPath)) {
-        Write-Err "Missing prompt file: $promptPath"
+# Generate agent config files in Kiro v3 format: Markdown + YAML frontmatter.
+# The source agents/<name>.md (prompt body) stays UNCHANGED.
+# Output: ~/.kiro/agents/<name>.md = YAML frontmatter block + prompt body.
+#
+# Parameters:
+#   Name              : agent name (matches <name>.md source file)
+#   Description       : agent description string
+#   Model             : model ID or "" for default
+#   Tools             : array of v3 tag strings
+#   Resources         : array of resource URI strings
+#   PermissionsBlock  : pre-formatted YAML string for permissions.rules (or "")
+#   WelcomeMessage    : optional welcome message string
+function New-AgentMarkdown {
+    param(
+        [string]   $Name,
+        [string]   $Description,
+        [string]   $Model,
+        [string[]] $Tools,
+        [string[]] $Resources,
+        [string]   $PermissionsBlock = "",
+        [string]   $WelcomeMessage = ""
+    )
+    $srcPrompt = "$RepoSrc\agents\$Name.md"
+    $outFile   = "$KiroHome\agents\$Name.md"
+
+    if (-not (Test-Path $srcPrompt)) {
+        Write-Err "Missing source prompt file: $srcPrompt"
         $script:InstallErrors++
         return $false
     }
-    $Config["prompt"] = "file://~/.kiro/agents/$Name.md"
 
-    # Inject the caveman agentSpawn hook (mirrors inject_caveman_hook in install.sh).
-    # Appends to any existing agentSpawn hooks rather than replacing them.
-    if (-not $Config.ContainsKey("hooks") -or $null -eq $Config["hooks"]) {
-        $Config["hooks"] = @{}
-    }
-    $hooks = $Config["hooks"]
-    $spawn = [System.Collections.ArrayList]@()
-    if ($hooks.ContainsKey("agentSpawn") -and $hooks["agentSpawn"]) {
-        foreach ($h in @($hooks["agentSpawn"])) { [void]$spawn.Add($h) }
-    }
-    [void]$spawn.Add(@{ command = $CavemanHook })
-    # Force a JSON array even when there is a single element. PowerShell's
-    # ConvertTo-Json unwraps single-element arrays into scalars otherwise,
-    # which would diverge from the jq-generated output in install.sh.
-    $hooks["agentSpawn"] = @($spawn.ToArray())
+    # Build tools YAML list
+    $toolsYaml = ($Tools | ForEach-Object { "  - $_" }) -join "`n"
 
-    $json = $Config | ConvertTo-Json -Depth 10
-    [System.IO.File]::WriteAllText("$KiroHome\agents\$Name.json", $json, (New-Object System.Text.UTF8Encoding $false))
+    # Model line
+    $modelLine = if ($Model) { "model: $Model" } else { "model:" }
+
+    # welcomeMessage line (optional)
+    $welcomeLine = ""
+    if ($WelcomeMessage) {
+        $escaped = $WelcomeMessage -replace "'", "''"
+        $welcomeLine = "welcomeMessage: '$escaped'"
+    }
+
+    # Resources YAML list
+    $resourcesYaml = ($Resources | ForEach-Object { "  - $_" }) -join "`n"
+
+    # Permissions block (optional)
+    $permsYaml = ""
+    if ($PermissionsBlock) {
+        $permsYaml = "permissions:`n  rules:`n$PermissionsBlock"
+    }
+
+    # Read prompt body from source
+    $promptBody = Get-Content $srcPrompt -Raw -Encoding UTF8
+
+    # Assemble the combined file
+    $parts = @("---", "name: $Name", "description: $Description", $modelLine, "tools:", $toolsYaml, "mcpServers: {}", "resources:", $resourcesYaml)
+    if ($permsYaml) { $parts += $permsYaml }
+    if ($welcomeLine) { $parts += $welcomeLine }
+    $parts += "---"
+    $parts += ""
+
+    $frontmatter = $parts -join "`n"
+    $combined = $frontmatter + $promptBody
+
+    [System.IO.File]::WriteAllText($outFile, $combined, [System.Text.UTF8Encoding]::new($false))
     Write-Ok $Name
     return $true
 }
@@ -668,208 +712,283 @@ $AgentCount = 0
 
 # -- Design pipeline -----------------------------------------------------------
 
-if (New-AgentJson "supervisor" @{
-    name           = "supervisor"
-    description    = "Single entry point for all work. Handles discovery conversation, classifies requests, and orchestrates all other agents. The only agent you need to call directly."
-    welcomeMessage = "What would you like to build or fix? Describe what you need and I will take it from here."
-    model          = $null
-    tools          = @("fs_read","grep","glob","subagent")
-    allowedTools   = @("fs_read","grep","glob","subagent")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
-}) { $AgentCount++ }
+if (New-AgentMarkdown -Name "supervisor" `
+    -Description "Single entry point for all work. Handles discovery conversation, classifies requests, and orchestrates all other agents. The only agent you need to call directly." `
+    -Model "" `
+    -Tools @("read", "subagent") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -WelcomeMessage "What would you like to build or fix? Describe what you need and I will take it from here."
+) { $AgentCount++ }
 
-if (New-AgentJson "designer" @{
-    name           = "designer"
-    description    = "Software architect and spec writer. Called by supervisor when a new feature needs a design. Asks clarifying questions, makes architectural decisions, and produces specs in .workbench/."
-    welcomeMessage = "Describe what you want to build and I will produce a clear spec for it."
-    model          = "claude-opus-4.6"
-    tools          = @("web_search","web_fetch","fs_read","fs_write","subagent","grep","glob")
-    allowedTools   = @("web_search","web_fetch","fs_read","fs_write","subagent","grep","glob")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
-}) { $AgentCount++ }
+if (New-AgentMarkdown -Name "designer" `
+    -Description "Software architect and spec writer. Called by supervisor when a new feature needs a design. Asks clarifying questions, makes architectural decisions, and produces specs in .workbench/." `
+    -Model $ModelOpus `
+    -Tools @("read", "write", "web", "subagent") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -WelcomeMessage "Describe what you want to build and I will produce a clear spec for it."
+) { $AgentCount++ }
 
 # -- Council -------------------------------------------------------------------
 
-if (New-AgentJson "council-master" @{
-    name           = "council-master"
-    description    = "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil's advocate) then synthesises a single recommendation."
-    welcomeMessage = "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints."
-    model          = "claude-opus-4.6"
-    tools          = @("fs_read","fs_write","grep","glob")
-    allowedTools   = @("fs_read","fs_write","grep","glob")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
-}) { $AgentCount++ }
+if (New-AgentMarkdown -Name "council-master" `
+    -Description "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil's advocate) then synthesises a single recommendation." `
+    -Model $ModelOpus `
+    -Tools @("read", "write") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -WelcomeMessage "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints."
+) { $AgentCount++ }
 
-if (New-AgentJson "councillor-a" @{
-    name           = "councillor-a"
-    description    = "Architecture and security perspective on the council. Evaluates structural soundness, scalability, and security implications of technical decisions."
-    welcomeMessage = "Provide the decision question and context. I will assess it from an architecture and security perspective."
-    model          = "claude-opus-4.6"
-    tools          = @("fs_read","grep","glob")
-    allowedTools   = @("fs_read","grep","glob")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
-}) { $AgentCount++ }
+if (New-AgentMarkdown -Name "councillor-a" `
+    -Description "Architecture and security perspective on the council. Evaluates structural soundness, scalability, and security implications of technical decisions." `
+    -Model $ModelOpus `
+    -Tools @("read") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md") `
+    -WelcomeMessage "Provide the decision question and context. I will assess it from an architecture and security perspective."
+) { $AgentCount++ }
 
-if (New-AgentJson "councillor-b" @{
-    name           = "councillor-b"
-    description    = "Pragmatism and ecosystem perspective on the council. Focuses on developer experience, ecosystem health, cost, and incremental delivery."
-    welcomeMessage = "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective."
-    model          = "claude-opus-4.6"
-    tools          = @("fs_read","grep","glob")
-    allowedTools   = @("fs_read","grep","glob")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
-}) { $AgentCount++ }
+if (New-AgentMarkdown -Name "councillor-b" `
+    -Description "Pragmatism and ecosystem perspective on the council. Focuses on developer experience, ecosystem health, cost, and incremental delivery." `
+    -Model $ModelOpus `
+    -Tools @("read") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md") `
+    -WelcomeMessage "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective."
+) { $AgentCount++ }
 
-if (New-AgentJson "councillor-c" @{
-    name           = "councillor-c"
-    description    = "Devil's advocate on the council. Probes failure modes, threat models, and unvalidated assumptions in technical decisions."
-    welcomeMessage = "Provide the decision question and context. I will stress-test it for failure modes and hidden risks."
-    model          = "claude-opus-4.6"
-    tools          = @("fs_read","grep","glob")
-    allowedTools   = @("fs_read","grep","glob")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md")
-}) { $AgentCount++ }
+if (New-AgentMarkdown -Name "councillor-c" `
+    -Description "Devil's advocate on the council. Probes failure modes, threat models, and unvalidated assumptions in technical decisions." `
+    -Model $ModelOpus `
+    -Tools @("read") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md") `
+    -WelcomeMessage "Provide the decision question and context. I will stress-test it for failure modes and hidden risks."
+) { $AgentCount++ }
 
 # -- Implementation pipeline ---------------------------------------------------
 
-if (New-AgentJson "planner" @{
-    name           = "planner"
-    description    = "Codebase investigator and execution planner in one. Maps the project structure and conventions, then produces a wave-based execution plan. Called by supervisor before any implementation begins."
-    welcomeMessage = "Provide the task name and request. I will map the codebase and produce an execution plan."
-    model          = "claude-opus-4.6"
-    tools          = @("fs_read","fs_write","shell","grep","glob","web_search","web_fetch")
-    allowedTools   = @("fs_read","fs_write","shell","grep","glob","web_search","web_fetch")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
-}) { $AgentCount++ }
+if (New-AgentMarkdown -Name "planner" `
+    -Description "Codebase investigator and execution planner in one. Maps the project structure and conventions, then produces a wave-based execution plan. Called by supervisor before any implementation begins." `
+    -Model $ModelOpus `
+    -Tools @("read", "write", "shell", "web") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -WelcomeMessage "Provide the task name and request. I will map the codebase and produce an execution plan."
+) { $AgentCount++ }
 
-if (New-AgentJson "developer" @{
-    name           = "developer"
-    description    = "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs."
-    welcomeMessage = "Provide the task name and your specific sub-task. I will read the plan and implement it."
-    model          = "claude-sonnet-4.6"
-    tools          = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7")
-    allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@context7")
-    hooks          = @{ agentSpawn = @(@{ command = "git status --short && echo '---' && git branch --show-current" }) }
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
-}) { $AgentCount++ }
+# Developer permissions: allow shell for common dev commands; deny sensitive paths.
+$DevPerms = @"
+    - capability: shell
+      effect: allow
+      match:
+        - "git *"
+        - "npm *"
+        - "npx *"
+        - "node *"
+        - "python *"
+        - "uvx *"
+        - "pytest *"
+    - capability: fs_write
+      effect: allow
+      match:
+        - "src/**"
+        - "tests/**"
+        - ".workbench/**"
+        - "hooks/**"
+        - "agents/**"
+        - "steering/**"
+        - "skills/**"
+        - "settings/**"
+        - "*.md"
+        - "*.sh"
+        - "*.ps1"
+        - "*.json"
+        - "*.yaml"
+        - "*.yml"
+    - capability: fs_write
+      effect: deny
+      match:
+        - ".env"
+        - "secrets/**"
+        - "~/.kiro/settings/**"
+"@
 
-# Dart/Flutter specialist -- only installed when Dart tooling is enabled, since
-# it depends on the dart MCP server (which needs the Dart SDK on PATH).
+# Build developer tools list — append @aws-mcp tag when AWS is enabled
+$DevTools = @("read", "write", "shell", "web", "subagent", "@context7", "@builtin")
+if ($EnableAws) { $DevTools += "@aws-mcp" }
+# TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
+
+if (New-AgentMarkdown -Name "developer" `
+    -Description "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs." `
+    -Model $ModelSonnet `
+    -Tools $DevTools `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -PermissionsBlock $DevPerms `
+    -WelcomeMessage "Provide the task name and your specific sub-task. I will read the plan and implement it."
+) { $AgentCount++ }
+
+# Dart/Flutter specialist -- only installed when Dart tooling is enabled
 if ($EnableDart) {
-    if (New-AgentJson "dart-developer" @{
-        name           = "dart-developer"
-        description    = "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code -- Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs."
-        welcomeMessage = "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it."
-        model          = "claude-sonnet-4.6"
-        tools          = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7")
-        allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","web_search","web_fetch","@dart","@context7")
-        hooks          = @{ agentSpawn = @(@{ command = "git status --short && echo '---' && git branch --show-current" }) }
-        mcpServers     = @{}
-        useLegacyMcpJson = $true
-        resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
-    }) { $AgentCount++ }
+    $DartDevTools = @("read", "write", "shell", "web", "@dart", "@context7", "@builtin")
+    if ($EnableAws) { $DartDevTools += "@aws-mcp" }
+    # TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
+    if (New-AgentMarkdown -Name "dart-developer" `
+        -Description "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code -- Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs." `
+        -Model $ModelSonnet `
+        -Tools $DartDevTools `
+        -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+        -PermissionsBlock $DevPerms `
+        -WelcomeMessage "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it."
+    ) { $AgentCount++ }
 }
 
-if (New-AgentJson "reviewer" @{
-    name           = "reviewer"
-    description    = "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md."
-    welcomeMessage = "Provide the task name. I will refine and review the implemented code."
-    model          = "claude-sonnet-4.6"
-    tools          = @("fs_read","fs_write","shell","grep","glob")
-    allowedTools   = @("fs_read","fs_write","shell","grep","glob")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
-}) { $AgentCount++ }
+# Reviewer permissions: git read-only shell; deny sensitive write paths.
+$ReviewerPerms = @"
+    - capability: shell
+      effect: allow
+      match:
+        - "git *"
+    - capability: fs_write
+      effect: deny
+      match:
+        - ".env"
+        - "secrets/**"
+        - "~/.kiro/settings/**"
+"@
 
-if (New-AgentJson "simplifier" @{
-    name           = "simplifier"
-    description    = "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md."
-    welcomeMessage = "Provide the task name. I will simplify the recently changed code without altering its behaviour."
-    model          = "claude-sonnet-4.6"
-    tools          = @("fs_read","fs_write","shell","grep","glob","code","@git")
-    allowedTools   = @("fs_read","fs_write","shell","grep","glob","code","@git")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
-}) { $AgentCount++ }
+if (New-AgentMarkdown -Name "reviewer" `
+    -Description "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md." `
+    -Model $ModelSonnet `
+    -Tools @("read", "write", "shell") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -PermissionsBlock $ReviewerPerms `
+    -WelcomeMessage "Provide the task name. I will refine and review the implemented code."
+) { $AgentCount++ }
 
-if (New-AgentJson "tester" @{
-    name           = "tester"
-    description    = "QA engineer. Designs and writes tests for implemented code, analyses coverage gaps, and verifies behaviour. Follows existing testing framework and patterns. Produces test-notes.md."
-    welcomeMessage = "Provide the task name. I will write tests for the implemented code."
-    model          = "claude-sonnet-4.6"
-    tools          = @("fs_read","fs_write","shell","grep","glob")
-    allowedTools   = @("fs_read","fs_write","shell","grep","glob")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
-}) { $AgentCount++ }
+# Simplifier permissions: needs write for refactored files; uses git MCP for diffs.
+$SimplifierPerms = @"
+    - capability: shell
+      effect: allow
+      match:
+        - "git *"
+        - "npm *"
+        - "npx *"
+        - "node *"
+        - "python *"
+        - "uvx *"
+        - "pytest *"
+    - capability: fs_write
+      effect: allow
+      match:
+        - "src/**"
+        - "tests/**"
+        - ".workbench/**"
+        - "*.md"
+        - "*.ts"
+        - "*.js"
+        - "*.py"
+    - capability: fs_write
+      effect: deny
+      match:
+        - ".env"
+        - "secrets/**"
+        - "~/.kiro/settings/**"
+"@
 
-if (New-AgentJson "debugger" @{
-    name           = "debugger"
-    description    = "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code."
-    welcomeMessage = "Provide the task name and a description of the issue. I will investigate and confirm the root cause."
-    model          = "claude-sonnet-4.6"
-    tools          = @("fs_read","shell","grep","glob")
-    allowedTools   = @("fs_read","shell","grep","glob")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
-}) { $AgentCount++ }
+if (New-AgentMarkdown -Name "simplifier" `
+    -Description "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md." `
+    -Model $ModelSonnet `
+    -Tools @("read", "write", "shell", "@git", "@builtin") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -PermissionsBlock $SimplifierPerms `
+    -WelcomeMessage "Provide the task name. I will simplify the recently changed code without altering its behaviour."
+) { $AgentCount++ }
+# TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
 
-if (New-AgentJson "researcher" @{
-    name           = "researcher"
-    description    = "Research specialist covering API documentation, web and technical research, and academic deep dives. Uses Context7 for official docs, web search for broader coverage, and the Feynman technique for complex concepts."
-    welcomeMessage = "What do you need to research? Library docs, a technical concept, or a specific paper -- I will find it and explain it clearly."
-    model          = "claude-sonnet-4.6"
-    tools          = @("fs_read","fs_write","web_search","web_fetch","grep","glob")
-    allowedTools   = @("fs_read","fs_write","web_search","web_fetch","grep","glob")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
-}) { $AgentCount++ }
+# Assessment-only agents: no fs_write allow beyond universal deny for sensitive paths.
+$ReadonlyPerms = @"
+    - capability: fs_write
+      effect: deny
+      match:
+        - ".env"
+        - "secrets/**"
+        - "~/.kiro/settings/**"
+"@
 
-if (New-AgentJson "project-manager" @{
-    name           = "project-manager"
-    description    = "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks."
-    welcomeMessage = "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there."
-    model          = "claude-sonnet-4.6"
-    tools          = @("fs_read","fs_write","web_fetch","grep","glob")
-    allowedTools   = @("fs_read","fs_write","web_fetch","grep","glob")
-    hooks          = @{}
-    mcpServers     = @{}
-    useLegacyMcpJson = $true
-    resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
-}) { $AgentCount++ }
+$TesterPerms = @"
+    - capability: shell
+      effect: allow
+      match:
+        - "npm *"
+        - "npx *"
+        - "node *"
+        - "python *"
+        - "pytest *"
+        - "git *"
+    - capability: fs_write
+      effect: allow
+      match:
+        - "tests/**"
+        - "test/**"
+        - "__tests__/**"
+        - ".workbench/**"
+        - "*.test.ts"
+        - "*.test.js"
+        - "*.spec.ts"
+        - "*.spec.js"
+        - "*.test.py"
+    - capability: fs_write
+      effect: deny
+      match:
+        - ".env"
+        - "secrets/**"
+        - "~/.kiro/settings/**"
+"@
+
+if (New-AgentMarkdown -Name "tester" `
+    -Description "QA engineer. Designs and writes tests for implemented code, analyses coverage gaps, and verifies behaviour. Follows existing testing framework and patterns. Produces test-notes.md." `
+    -Model $ModelSonnet `
+    -Tools @("read", "write", "shell") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -PermissionsBlock $TesterPerms `
+    -WelcomeMessage "Provide the task name. I will write tests for the implemented code."
+) { $AgentCount++ }
+
+if (New-AgentMarkdown -Name "debugger" `
+    -Description "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code." `
+    -Model $ModelSonnet `
+    -Tools @("read", "shell") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -PermissionsBlock $ReadonlyPerms `
+    -WelcomeMessage "Provide the task name and a description of the issue. I will investigate and confirm the root cause."
+) { $AgentCount++ }
+
+if (New-AgentMarkdown -Name "researcher" `
+    -Description "Research specialist covering API documentation, web and technical research, and academic deep dives. Uses Context7 for official docs, web search for broader coverage, and the Feynman technique for complex concepts." `
+    -Model $ModelSonnet `
+    -Tools @("read", "write", "web") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -PermissionsBlock $ReadonlyPerms `
+    -WelcomeMessage "What do you need to research? Library docs, a technical concept, or a specific paper -- I will find it and explain it clearly."
+) { $AgentCount++ }
+
+if (New-AgentMarkdown -Name "documenter" `
+    -Description "Documentation specialist. Generates and maintains incremental project documentation after implementation work is completed. Reads implementation files and produces clear domain docs in docs/." `
+    -Model $ModelSonnet `
+    -Tools @("read", "write") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -PermissionsBlock $ReadonlyPerms `
+    -WelcomeMessage "Provide the task name and developer report. I will document what was built."
+) { $AgentCount++ }
+
+# project-manager tools: append @zoho when Zoho integration is enabled
+$PmTools = @("read", "write", "web")
+if ($EnableZoho) { $PmTools += "@zoho" }
+
+if (New-AgentMarkdown -Name "project-manager" `
+    -Description "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks." `
+    -Model $ModelSonnet `
+    -Tools $PmTools `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -PermissionsBlock $ReadonlyPerms `
+    -WelcomeMessage "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there."
+) { $AgentCount++ }
 
 # -- Skills --------------------------------------------------------------------
 Write-Blank; Write-Info "Installing skills..."
