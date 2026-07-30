@@ -1,0 +1,1 @@
+{"version":"v1","hooks":[{"name":"caveman-spawn","trigger":"SessionStart","action":{"type":"command","command":"~/.kiro/hooks/caveman.sh"},"timeout":30,"enabled":true}]}

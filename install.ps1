@@ -622,12 +622,36 @@ Write-Info "Installing agent definitions..."
 $AgentsSrc = "$RepoSrc\agents"
 $HooksSrc  = "$RepoSrc\hooks"
 
-# Copy hook scripts so the paths injected into agent configs actually resolve
+# Copy hook shell scripts so the paths referenced by standalone hook JSON files resolve.
 if (Test-Path $HooksSrc) {
-    Get-ChildItem "$HooksSrc\*" -File | ForEach-Object {
+    Get-ChildItem "$HooksSrc\*.sh" -File -ErrorAction SilentlyContinue | ForEach-Object {
         Copy-Item $_.FullName "$KiroHome\hooks\$($_.Name)" -Force
     }
     Write-Ok "Hook scripts installed to $KiroHome\hooks\"
+} else {
+    Write-Warn "No hooks directory found at $HooksSrc -- skipping"
+}
+
+# Install v3 standalone hook JSON files into $KiroHome\hooks\.
+# Each file registers a hook that Kiro v3 picks up globally (CLI 2.13+).
+# Existing files are backed up before overwriting so a re-run is safe.
+Write-Blank; Write-Info "Installing standalone hook definitions..."
+$HookJsonCount = 0
+if (Test-Path $HooksSrc) {
+    Get-ChildItem "$HooksSrc\*.json" -File -ErrorAction SilentlyContinue | ForEach-Object {
+        $dest = "$KiroHome\hooks\$($_.Name)"
+        if (Test-Path $dest) {
+            $backup = "$dest.backup.$(Get-Date -Format 'yyyyMMddHHmmss')"
+            Copy-Item $dest $backup -Force
+            Write-Info "Backed up existing $($_.Name)"
+        }
+        Copy-Item $_.FullName $dest -Force
+        Write-Ok $_.Name
+        $HookJsonCount++
+    }
+    if ($HookJsonCount -eq 0) {
+        Write-Warn "No hook JSON files found in $HooksSrc"
+    }
 } else {
     Write-Warn "No hooks directory found at $HooksSrc -- skipping"
 }
@@ -1011,6 +1035,7 @@ if (Test-Path $SkillsSrc) {
 Write-Section "Installation Summary"
 
 Write-Host "  Agents installed:     $AgentCount"
+Write-Host "  Hooks installed:      $HookJsonCount"
 Write-Host "  Skills installed:     $SkillCount"
 Write-Host "  Steering documents:   $SteeringCount"
 Write-Host "  MCP config written:   $McpDst"

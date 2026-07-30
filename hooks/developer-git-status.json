@@ -1,0 +1,1 @@
+{"version":"v1","hooks":[{"name":"developer-git-status","trigger":"SessionStart","action":{"type":"command","command":"git status --short && echo '---' && git branch --show-current"},"timeout":15,"enabled":true}]}

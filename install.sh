@@ -754,7 +754,7 @@ AGENTS_SRC="${REPO_SRC}/agents"
 HOOKS_SRC="${REPO_SRC}/hooks"
 SETTINGS_SRC="${REPO_SRC}/settings"
 
-# Copy hook scripts so the paths injected into agent JSONs actually resolve
+# Copy hook shell scripts so the paths referenced by standalone hook JSON files resolve.
 if [[ -d "$HOOKS_SRC" ]]; then
   for hook in "${HOOKS_SRC}"/*.sh; do
     [[ -e "$hook" ]] || continue
@@ -762,6 +762,30 @@ if [[ -d "$HOOKS_SRC" ]]; then
     chmod +x "${KIRO_HOME}/hooks/$(basename "$hook")"
   done
   log_success "Hook scripts installed to ${KIRO_HOME}/hooks/"
+else
+  log_warning "No hooks directory found at ${HOOKS_SRC} — skipping"
+fi
+
+# Install v3 standalone hook JSON files into ~/.kiro/hooks/.
+# Each file registers a hook that Kiro v3 picks up globally (CLI 2.13+).
+# Existing files are backed up before overwriting so a re-run is safe.
+log_blank; log_info "Installing standalone hook definitions..."
+if [[ -d "$HOOKS_SRC" ]]; then
+  HOOK_JSON_COUNT=0
+  for hook_json in "${HOOKS_SRC}"/*.json; do
+    [[ -e "$hook_json" ]] || continue
+    dest="${KIRO_HOME}/hooks/$(basename "$hook_json")"
+    if [[ -f "$dest" ]]; then
+      cp "$dest" "${dest}.backup.$(date +%Y%m%d%H%M%S)"
+      log_info "Backed up existing $(basename "$hook_json")"
+    fi
+    cp "$hook_json" "$dest"
+    log_success "$(basename "$hook_json")"
+    HOOK_JSON_COUNT=$((HOOK_JSON_COUNT + 1))
+  done
+  if [[ "$HOOK_JSON_COUNT" -eq 0 ]]; then
+    log_warning "No hook JSON files found in ${HOOKS_SRC}"
+  fi
 else
   log_warning "No hooks directory found at ${HOOKS_SRC} — skipping"
 fi
@@ -1199,6 +1223,7 @@ fi
 log_section "Installation Summary"
 
 echo -e "  ${BOLD}Agents installed:${NC}       ${AGENT_COUNT}"
+echo -e "  ${BOLD}Hooks installed:${NC}        ${HOOK_JSON_COUNT}"
 echo -e "  ${BOLD}Skills installed:${NC}       ${SKILL_COUNT}"
 echo -e "  ${BOLD}Steering documents:${NC}     ${STEERING_COUNT}"
 echo -e "  ${BOLD}MCP config written:${NC}     ${MCP_DST}"
