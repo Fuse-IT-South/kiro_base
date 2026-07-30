@@ -668,3 +668,57 @@ none
 
 ### Open Issues
 none
+
+
+---
+
+## Developer Notes — Cost-aware per-agent model mapping + effort annotations
+
+### Scope
+Applied a cost-aware model mapping across all 16 agents in `install.sh` and `install.ps1`, added a Haiku model variable, annotated each agent's cognitive-effort level as a comment above its generate_agent / New-AgentMarkdown call, and synced the README model tables (added an Effort column).
+
+### Model variables
+- `install.sh` (lines 565–567): `MODEL_SONNET="claude-sonnet-4.6"`, `MODEL_OPUS="claude-opus-4.8"` (bumped from 4.6), added `MODEL_HAIKU="claude-haiku-4.5"`.
+- `install.ps1` (lines 616–618): `$ModelSonnet="claude-sonnet-4.6"`, `$ModelOpus="claude-opus-4.8"`, added `$ModelHaiku="claude-haiku-4.5"`.
+- Existing `TODO(v3-GA)` comment about confirming exact model IDs preserved in both files.
+
+### Final per-agent model + effort table (applied in both installers)
+| Agent | Model | Effort |
+|---|---|---|
+| supervisor | Sonnet | Low-Medium — routing/classification, no code |
+| designer | Opus | High — architecture + spec judgment |
+| council-master | Opus | Very high — synthesises 3 perspectives |
+| councillor-a | Opus | Very high — deep architecture/security reasoning |
+| councillor-b | Opus | Very high — pragmatism/ecosystem reasoning |
+| councillor-c | Opus | Very high — devil's-advocate risk reasoning |
+| planner | Sonnet | Medium — codebase mapping + wave planning |
+| developer | Sonnet | Medium — executes scoped coding tasks |
+| dart-developer | Sonnet | Medium — Dart/Flutter execution |
+| reviewer | Opus | High — correctness/security/arch review |
+| simplifier | Sonnet | Low-Medium — behaviour-preserving refactor |
+| tester | Sonnet | Medium — writes tests to pattern |
+| debugger | Opus | High — root-cause reasoning |
+| researcher | Sonnet | Medium — research + synthesis |
+| documenter | Haiku | Low — mechanical doc generation |
+| project-manager | Haiku | Low — reconciles commits↔Zoho |
+
+### Net changes from prior state
+- supervisor: empty model → `MODEL_SONNET` (was relying on default; now explicit — no agent left with an empty model)
+- planner: Opus → Sonnet
+- reviewer: Sonnet → Opus
+- debugger: Sonnet → Opus
+- documenter: Sonnet → Haiku
+- project-manager: Sonnet → Haiku
+- designer stayed Opus; opus default bumped 4.6 → 4.8
+
+### README.md
+- Added an `Effort` column to all four agent tables (Supervisor, Core Pipeline, Project Management, Council) and corrected each Model cell.
+- Updated the Claude Code "Model Mapping" section: added a Haiku row and rewrote the prose to reflect designer/reviewer/debugger using Opus and documenter/project-manager using Haiku.
+
+### Verification
+- `bash -n install.sh` → SYNTAX OK.
+- Grepped model vars in both files: all resolve to `MODEL_SONNET`/`MODEL_OPUS`/`MODEL_HAIKU` (`$Model*` in ps1); no agent left with an empty model.
+- `pwsh` not installed on this host — ps1 syntax not machine-validated; edits mirror the sh structure (comment lines start with `#`, only var references changed).
+
+### Note
+Applying this to the live `~/.kiro` requires re-running the installer. NOT run as part of this task.

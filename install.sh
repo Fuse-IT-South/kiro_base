@@ -563,7 +563,8 @@ done
 # v3 accepts 4.6 / 4.8 / 5 suffix variants; update here when promoting.
 # TODO(v3-GA): confirm exact model IDs once v3 exits Early Access.
 MODEL_SONNET="claude-sonnet-4.6"
-MODEL_OPUS="claude-opus-4.6"
+MODEL_OPUS="claude-opus-4.8"
+MODEL_HAIKU="claude-haiku-4.5"
 
 
 # ── MCP Configuration (generated inline — no python3 required) ────────────────
@@ -904,9 +905,10 @@ fi
 
 # ── Design pipeline ───────────────────────────────────────────────────────────
 
+# effort: Low-Medium — routing/classification, no code
 generate_agent "supervisor" \
   "Single entry point for all work. Handles discovery conversation, classifies requests, and orchestrates all other agents. The only agent you need to call directly." \
-  "" \
+  "${MODEL_SONNET}" \
   "read subagent" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.workbench/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
@@ -914,6 +916,7 @@ generate_agent "supervisor" \
   "What would you like to build or fix? Describe what you need and I will take it from here." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
 
+# effort: High — architecture + spec judgment
 generate_agent "designer" \
   "Software architect and spec writer. Called by supervisor when a new feature needs a design. Asks clarifying questions, makes architectural decisions, and produces specs in .workbench/." \
   "${MODEL_OPUS}" \
@@ -926,6 +929,7 @@ generate_agent "designer" \
 
 # ── Council ───────────────────────────────────────────────────────────────────
 
+# effort: Very high — synthesises 3 perspectives
 generate_agent "council-master" \
   "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil's advocate) then synthesises a single recommendation." \
   "${MODEL_OPUS}" \
@@ -936,6 +940,7 @@ generate_agent "council-master" \
   "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
 
+# effort: Very high — deep architecture/security reasoning
 generate_agent "councillor-a" \
   "Architecture and security perspective on the council. Evaluates structural soundness, scalability, and security implications of technical decisions." \
   "${MODEL_OPUS}" \
@@ -946,6 +951,7 @@ generate_agent "councillor-a" \
   "Provide the decision question and context. I will assess it from an architecture and security perspective." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
 
+# effort: Very high — pragmatism/ecosystem reasoning
 generate_agent "councillor-b" \
   "Pragmatism and ecosystem perspective on the council. Focuses on developer experience, ecosystem health, cost, and incremental delivery." \
   "${MODEL_OPUS}" \
@@ -956,6 +962,7 @@ generate_agent "councillor-b" \
   "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
 
+# effort: Very high — devil's-advocate risk reasoning
 generate_agent "councillor-c" \
   "Devil's advocate on the council. Probes failure modes, threat models, and unvalidated assumptions in technical decisions." \
   "${MODEL_OPUS}" \
@@ -968,9 +975,10 @@ generate_agent "councillor-c" \
 
 # ── Implementation pipeline ───────────────────────────────────────────────────
 
+# effort: Medium — codebase mapping + wave planning
 generate_agent "planner" \
   "Codebase investigator and execution planner in one. Maps the project structure and conventions, then produces a wave-based execution plan. Called by supervisor before any implementation begins." \
-  "${MODEL_OPUS}" \
+  "${MODEL_SONNET}" \
   "read write shell web" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
@@ -1016,6 +1024,7 @@ _DEV_PERMS="$(cat <<'PERMS'
 PERMS
 )"
 
+# effort: Medium — executes scoped coding tasks
 generate_agent "developer" \
   "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs." \
   "${MODEL_SONNET}" \
@@ -1030,6 +1039,7 @@ generate_agent "developer" \
 # Dart/Flutter specialist — only installed when Dart tooling is enabled, since
 # it depends on the dart MCP server (which needs the Dart SDK on PATH).
 if [[ "$ENABLE_DART" == true ]]; then
+# effort: Medium — Dart/Flutter execution
 generate_agent "dart-developer" \
   "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code — Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs." \
   "${MODEL_SONNET}" \
@@ -1058,9 +1068,10 @@ _REVIEWER_PERMS="$(cat <<'PERMS'
 PERMS
 )"
 
+# effort: High — correctness/security/arch review
 generate_agent "reviewer" \
   "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md." \
-  "${MODEL_SONNET}" \
+  "${MODEL_OPUS}" \
   "read write shell" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
@@ -1099,6 +1110,7 @@ _SIMPLIFIER_PERMS="$(cat <<'PERMS'
 PERMS
 )"
 
+# effort: Low-Medium — behaviour-preserving refactor
 generate_agent "simplifier" \
   "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md." \
   "${MODEL_SONNET}" \
@@ -1122,6 +1134,7 @@ _READONLY_PERMS="$(cat <<'PERMS'
 PERMS
 )"
 
+# effort: Medium — writes tests to pattern
 generate_agent "tester" \
   "QA engineer. Designs and writes tests for implemented code, analyses coverage gaps, and verifies behaviour. Follows existing testing framework and patterns. Produces test-notes.md." \
   "${MODEL_SONNET}" \
@@ -1161,9 +1174,10 @@ PERMS
   "Provide the task name. I will write tests for the implemented code." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
 
+# effort: High — root-cause reasoning
 generate_agent "debugger" \
   "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code." \
-  "${MODEL_SONNET}" \
+  "${MODEL_OPUS}" \
   "read shell" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
@@ -1171,6 +1185,7 @@ generate_agent "debugger" \
   "Provide the task name and a description of the issue. I will investigate and confirm the root cause." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
 
+# effort: Medium — research + synthesis
 generate_agent "researcher" \
   "Research specialist covering API documentation, web and technical research, and academic deep dives. Uses Context7 for official docs, web search for broader coverage, and the Feynman technique for complex concepts." \
   "${MODEL_SONNET}" \
@@ -1181,9 +1196,10 @@ generate_agent "researcher" \
   "What do you need to research? Library docs, a technical concept, or a specific paper — I will find it and explain it clearly." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
 
+# effort: Low — mechanical doc generation
 generate_agent "documenter" \
   "Documentation specialist. Generates and maintains incremental project documentation after implementation work is completed. Reads implementation files and produces clear domain docs in docs/." \
-  "${MODEL_SONNET}" \
+  "${MODEL_HAIKU}" \
   "read write" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
@@ -1191,9 +1207,10 @@ generate_agent "documenter" \
   "Provide the task name and developer report. I will document what was built." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
 
+# effort: Low — reconciles commits↔Zoho
 generate_agent "project-manager" \
   "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks." \
-  "${MODEL_SONNET}" \
+  "${MODEL_HAIKU}" \
   "read write web${ZOHO_AGENT_TOOL}" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.workbench/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \

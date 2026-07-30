@@ -223,39 +223,39 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 
 #### Supervisor
 
-| Agent | Model | Purpose |
-|---|---|---|
-| `supervisor` | Sonnet | Single entry point. Classifies requests, derives a kebab-case task name, routes to the correct pipeline, and orchestrates specialists. Never writes code, specs, or research itself. |
+| Agent | Model | Effort | Purpose |
+|---|---|---|---|
+| `supervisor` | Sonnet | Low-Medium — routing/classification, no code | Single entry point. Classifies requests, derives a kebab-case task name, routes to the correct pipeline, and orchestrates specialists. Never writes code, specs, or research itself. |
 
 #### Core Pipeline Agents
 
-| Agent | Model | Purpose |
-|---|---|---|
-| `designer` | Sonnet | Software architect. Produces and maintains design specs in `.workbench/<task>/spec.md`. |
-| `planner` | Sonnet | Maps the codebase and produces a wave-based execution plan in `.workbench/<task>/task.md`. |
-| `developer` | Sonnet | Writes and edits code. Always creates a feature branch; commits after each logical unit of work. |
-| `dart-developer` | Sonnet | Dart/Flutter specialist (optional — installed only with Dart tooling). Same workflow as `developer`, plus the Dart MCP server for analysis, testing, pub.dev search, and running apps. |
-| `simplifier` | Sonnet | Refines recently changed code for clarity and maintainability without changing behaviour. Uses the git MCP server to scope changes; writes `.workbench/<task>/simplifier-notes.md`. Runs before the reviewer. |
-| `reviewer` | Sonnet | Code review against Fuse IT standards. Pass 1 simplifies; Pass 2 checks correctness, security, and architecture. |
-| `tester` | Sonnet | Writes and runs tests. Reports coverage to `.workbench/<task>/test-results.md`. |
-| `debugger` | Sonnet | Root cause analysis and targeted fixes. Writes `feedback-investigation.md`. |
-| `researcher` | Sonnet | Web research, documentation lookup, and dependency guidance. |
-| `documenter` | Sonnet | Incremental documentation. Reads implementation after each task and writes/updates domain docs in `docs/`. Reports to `.workbench/<task>/doc-notes.md`. |
+| Agent | Model | Effort | Purpose |
+|---|---|---|---|
+| `designer` | Opus | High — architecture + spec judgment | Software architect. Produces and maintains design specs in `.workbench/<task>/spec.md`. |
+| `planner` | Sonnet | Medium — codebase mapping + wave planning | Maps the codebase and produces a wave-based execution plan in `.workbench/<task>/task.md`. |
+| `developer` | Sonnet | Medium — executes scoped coding tasks | Writes and edits code. Always creates a feature branch; commits after each logical unit of work. |
+| `dart-developer` | Sonnet | Medium — Dart/Flutter execution | Dart/Flutter specialist (optional — installed only with Dart tooling). Same workflow as `developer`, plus the Dart MCP server for analysis, testing, pub.dev search, and running apps. |
+| `simplifier` | Sonnet | Low-Medium — behaviour-preserving refactor | Refines recently changed code for clarity and maintainability without changing behaviour. Uses the git MCP server to scope changes; writes `.workbench/<task>/simplifier-notes.md`. Runs before the reviewer. |
+| `reviewer` | Opus | High — correctness/security/arch review | Code review against Fuse IT standards. Pass 1 simplifies; Pass 2 checks correctness, security, and architecture. |
+| `tester` | Sonnet | Medium — writes tests to pattern | Writes and runs tests. Reports coverage to `.workbench/<task>/test-results.md`. |
+| `debugger` | Opus | High — root-cause reasoning | Root cause analysis and targeted fixes. Writes `feedback-investigation.md`. |
+| `researcher` | Sonnet | Medium — research + synthesis | Web research, documentation lookup, and dependency guidance. |
+| `documenter` | Haiku | Low — mechanical doc generation | Incremental documentation. Reads implementation after each task and writes/updates domain docs in `docs/`. Reports to `.workbench/<task>/doc-notes.md`. |
 
 #### Project Management
 
-| Agent | Model | Purpose |
-|---|---|---|
-| `project-manager` | Sonnet | Zoho Projects specialist. Reconciles git commits with task tracking and time logs. Triggered after a feature branch push or on demand. |
+| Agent | Model | Effort | Purpose |
+|---|---|---|---|
+| `project-manager` | Haiku | Low — reconciles commits↔Zoho | Zoho Projects specialist. Reconciles git commits with task tracking and time logs. Triggered after a feature branch push or on demand. |
 
 #### Council Pipeline
 
-| Agent | Model | Purpose |
-|---|---|---|
-| `councillor-a` | Opus | Architecture and security perspective. |
-| `councillor-b` | Opus | Pragmatist — developer experience, ecosystem health, cost, incremental delivery. |
-| `councillor-c` | Opus | Devil's advocate — failure modes, threat models, unvalidated assumptions. |
-| `council-master` | Opus | Orchestrates all three councillors in parallel and synthesises a single recommendation. |
+| Agent | Model | Effort | Purpose |
+|---|---|---|---|
+| `councillor-a` | Opus | Very high — deep architecture/security reasoning | Architecture and security perspective. |
+| `councillor-b` | Opus | Very high — pragmatism/ecosystem reasoning | Pragmatist — developer experience, ecosystem health, cost, incremental delivery. |
+| `councillor-c` | Opus | Very high — devil's-advocate risk reasoning | Devil's advocate — failure modes, threat models, unvalidated assumptions. |
+| `council-master` | Opus | Very high — synthesises 3 perspectives | Orchestrates all three councillors in parallel and synthesises a single recommendation. |
 
 ---
 
@@ -719,6 +719,7 @@ Servers download automatically on first use — no separate install step needed.
 |---|---|
 | Sonnet | `claude-sonnet` |
 | Opus | `claude-opus` |
+| Haiku | `claude-haiku` |
 
-Supervisor, designer, planner, developer, dart-developer, simplifier, reviewer, tester, debugger, and researcher use `claude-sonnet`. Council-master, councillor-a, councillor-b, and councillor-c use `claude-opus`.
+Supervisor, planner, developer, dart-developer, simplifier, tester, and researcher use `claude-sonnet`. Designer, reviewer, debugger, council-master, councillor-a, councillor-b, and councillor-c use `claude-opus`. Documenter and project-manager use `claude-haiku`.
 

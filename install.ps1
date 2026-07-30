@@ -614,7 +614,8 @@ try {
 # v3 accepts 4.6 / 4.8 / 5 suffix variants; update here when promoting.
 # TODO(v3-GA): confirm exact model IDs once v3 exits Early Access.
 $ModelSonnet = "claude-sonnet-4.6"
-$ModelOpus   = "claude-opus-4.6"
+$ModelOpus   = "claude-opus-4.8"
+$ModelHaiku  = "claude-haiku-4.5"
 
 # -- Agents --------------------------------------------------------------------
 Write-Blank
@@ -736,14 +737,16 @@ $AgentCount = 0
 
 # -- Design pipeline -----------------------------------------------------------
 
+# effort: Low-Medium — routing/classification, no code
 if (New-AgentMarkdown -Name "supervisor" `
     -Description "Single entry point for all work. Handles discovery conversation, classifies requests, and orchestrates all other agents. The only agent you need to call directly." `
-    -Model "" `
+    -Model $ModelSonnet `
     -Tools @("read", "subagent") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -WelcomeMessage "What would you like to build or fix? Describe what you need and I will take it from here."
 ) { $AgentCount++ }
 
+# effort: High — architecture + spec judgment
 if (New-AgentMarkdown -Name "designer" `
     -Description "Software architect and spec writer. Called by supervisor when a new feature needs a design. Asks clarifying questions, makes architectural decisions, and produces specs in .workbench/." `
     -Model $ModelOpus `
@@ -754,6 +757,7 @@ if (New-AgentMarkdown -Name "designer" `
 
 # -- Council -------------------------------------------------------------------
 
+# effort: Very high — synthesises 3 perspectives
 if (New-AgentMarkdown -Name "council-master" `
     -Description "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil's advocate) then synthesises a single recommendation." `
     -Model $ModelOpus `
@@ -762,6 +766,7 @@ if (New-AgentMarkdown -Name "council-master" `
     -WelcomeMessage "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints."
 ) { $AgentCount++ }
 
+# effort: Very high — deep architecture/security reasoning
 if (New-AgentMarkdown -Name "councillor-a" `
     -Description "Architecture and security perspective on the council. Evaluates structural soundness, scalability, and security implications of technical decisions." `
     -Model $ModelOpus `
@@ -770,6 +775,7 @@ if (New-AgentMarkdown -Name "councillor-a" `
     -WelcomeMessage "Provide the decision question and context. I will assess it from an architecture and security perspective."
 ) { $AgentCount++ }
 
+# effort: Very high — pragmatism/ecosystem reasoning
 if (New-AgentMarkdown -Name "councillor-b" `
     -Description "Pragmatism and ecosystem perspective on the council. Focuses on developer experience, ecosystem health, cost, and incremental delivery." `
     -Model $ModelOpus `
@@ -778,6 +784,7 @@ if (New-AgentMarkdown -Name "councillor-b" `
     -WelcomeMessage "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective."
 ) { $AgentCount++ }
 
+# effort: Very high — devil's-advocate risk reasoning
 if (New-AgentMarkdown -Name "councillor-c" `
     -Description "Devil's advocate on the council. Probes failure modes, threat models, and unvalidated assumptions in technical decisions." `
     -Model $ModelOpus `
@@ -788,9 +795,10 @@ if (New-AgentMarkdown -Name "councillor-c" `
 
 # -- Implementation pipeline ---------------------------------------------------
 
+# effort: Medium — codebase mapping + wave planning
 if (New-AgentMarkdown -Name "planner" `
     -Description "Codebase investigator and execution planner in one. Maps the project structure and conventions, then produces a wave-based execution plan. Called by supervisor before any implementation begins." `
-    -Model $ModelOpus `
+    -Model $ModelSonnet `
     -Tools @("read", "write", "shell", "web") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -WelcomeMessage "Provide the task name and request. I will map the codebase and produce an execution plan."
@@ -838,6 +846,7 @@ $DevTools = @("read", "write", "shell", "web", "subagent", "@context7", "@builti
 if ($EnableAws) { $DevTools += "@aws-mcp" }
 # TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
 
+# effort: Medium — executes scoped coding tasks
 if (New-AgentMarkdown -Name "developer" `
     -Description "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs." `
     -Model $ModelSonnet `
@@ -852,6 +861,7 @@ if ($EnableDart) {
     $DartDevTools = @("read", "write", "shell", "web", "@dart", "@context7", "@builtin")
     if ($EnableAws) { $DartDevTools += "@aws-mcp" }
     # TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
+    # effort: Medium — Dart/Flutter execution
     if (New-AgentMarkdown -Name "dart-developer" `
         -Description "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code -- Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs." `
         -Model $ModelSonnet `
@@ -876,9 +886,10 @@ $ReviewerPerms = @"
         - "~/.kiro/settings/**"
 "@
 
+# effort: High — correctness/security/arch review
 if (New-AgentMarkdown -Name "reviewer" `
     -Description "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md." `
-    -Model $ModelSonnet `
+    -Model $ModelOpus `
     -Tools @("read", "write", "shell") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $ReviewerPerms `
@@ -915,6 +926,7 @@ $SimplifierPerms = @"
         - "~/.kiro/settings/**"
 "@
 
+# effort: Low-Medium — behaviour-preserving refactor
 if (New-AgentMarkdown -Name "simplifier" `
     -Description "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md." `
     -Model $ModelSonnet `
@@ -965,6 +977,7 @@ $TesterPerms = @"
         - "~/.kiro/settings/**"
 "@
 
+# effort: Medium — writes tests to pattern
 if (New-AgentMarkdown -Name "tester" `
     -Description "QA engineer. Designs and writes tests for implemented code, analyses coverage gaps, and verifies behaviour. Follows existing testing framework and patterns. Produces test-notes.md." `
     -Model $ModelSonnet `
@@ -974,15 +987,17 @@ if (New-AgentMarkdown -Name "tester" `
     -WelcomeMessage "Provide the task name. I will write tests for the implemented code."
 ) { $AgentCount++ }
 
+# effort: High — root-cause reasoning
 if (New-AgentMarkdown -Name "debugger" `
     -Description "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code." `
-    -Model $ModelSonnet `
+    -Model $ModelOpus `
     -Tools @("read", "shell") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $ReadonlyPerms `
     -WelcomeMessage "Provide the task name and a description of the issue. I will investigate and confirm the root cause."
 ) { $AgentCount++ }
 
+# effort: Medium — research + synthesis
 if (New-AgentMarkdown -Name "researcher" `
     -Description "Research specialist covering API documentation, web and technical research, and academic deep dives. Uses Context7 for official docs, web search for broader coverage, and the Feynman technique for complex concepts." `
     -Model $ModelSonnet `
@@ -992,9 +1007,10 @@ if (New-AgentMarkdown -Name "researcher" `
     -WelcomeMessage "What do you need to research? Library docs, a technical concept, or a specific paper -- I will find it and explain it clearly."
 ) { $AgentCount++ }
 
+# effort: Low — mechanical doc generation
 if (New-AgentMarkdown -Name "documenter" `
     -Description "Documentation specialist. Generates and maintains incremental project documentation after implementation work is completed. Reads implementation files and produces clear domain docs in docs/." `
-    -Model $ModelSonnet `
+    -Model $ModelHaiku `
     -Tools @("read", "write") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $ReadonlyPerms `
@@ -1005,9 +1021,10 @@ if (New-AgentMarkdown -Name "documenter" `
 $PmTools = @("read", "write", "web")
 if ($EnableZoho) { $PmTools += "@zoho" }
 
+# effort: Low — reconciles commits↔Zoho
 if (New-AgentMarkdown -Name "project-manager" `
     -Description "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks." `
-    -Model $ModelSonnet `
+    -Model $ModelHaiku `
     -Tools $PmTools `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $ReadonlyPerms `
