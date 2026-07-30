@@ -561,10 +561,14 @@ done
 # ── Model name variables (v3) ─────────────────────────────────────────────────
 # Parameterised so version bumps require a single-line change.
 # v3 accepts 4.6 / 4.8 / 5 suffix variants; update here when promoting.
+# NOTE: opus-5 and sonnet-5 are experimental preview models — the "-5" tier is
+# an early-access preview and may change before v3 GA.
 # TODO(v3-GA): confirm exact model IDs once v3 exits Early Access.
-MODEL_SONNET="claude-sonnet-4.6"
-MODEL_OPUS="claude-opus-4.8"
-MODEL_HAIKU="claude-haiku-4.5"
+MODEL_OPUS5="claude-opus-5"       # council x4 (experimental preview)
+MODEL_OPUS="claude-opus-4.8"      # designer, reviewer, debugger
+MODEL_SONNET5="claude-sonnet-5"   # developer, dart-developer (experimental preview)
+MODEL_SONNET="claude-sonnet-4.6"  # supervisor, planner, tester, researcher, simplifier
+MODEL_HAIKU="claude-haiku-4.5"    # documenter, project-manager
 
 
 # ── MCP Configuration (generated inline — no python3 required) ────────────────
@@ -905,7 +909,7 @@ fi
 
 # ── Design pipeline ───────────────────────────────────────────────────────────
 
-# effort: Low-Medium — routing/classification, no code
+# effort: Low-Medium — routing/classification
 generate_agent "supervisor" \
   "Single entry point for all work. Handles discovery conversation, classifies requests, and orchestrates all other agents. The only agent you need to call directly." \
   "${MODEL_SONNET}" \
@@ -929,10 +933,10 @@ generate_agent "designer" \
 
 # ── Council ───────────────────────────────────────────────────────────────────
 
-# effort: Very high — synthesises 3 perspectives
+# effort: Very high (xhigh) — synthesises 3 perspectives
 generate_agent "council-master" \
   "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil's advocate) then synthesises a single recommendation." \
-  "${MODEL_OPUS}" \
+  "${MODEL_OPUS5}" \
   "read write" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
@@ -940,10 +944,10 @@ generate_agent "council-master" \
   "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
 
-# effort: Very high — deep architecture/security reasoning
+# effort: Very high (xhigh) — architecture/security reasoning
 generate_agent "councillor-a" \
   "Architecture and security perspective on the council. Evaluates structural soundness, scalability, and security implications of technical decisions." \
-  "${MODEL_OPUS}" \
+  "${MODEL_OPUS5}" \
   "read" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n')" \
@@ -951,10 +955,10 @@ generate_agent "councillor-a" \
   "Provide the decision question and context. I will assess it from an architecture and security perspective." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
 
-# effort: Very high — pragmatism/ecosystem reasoning
+# effort: Very high (xhigh) — pragmatism/ecosystem reasoning
 generate_agent "councillor-b" \
   "Pragmatism and ecosystem perspective on the council. Focuses on developer experience, ecosystem health, cost, and incremental delivery." \
-  "${MODEL_OPUS}" \
+  "${MODEL_OPUS5}" \
   "read" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n')" \
@@ -962,10 +966,10 @@ generate_agent "councillor-b" \
   "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
 
-# effort: Very high — devil's-advocate risk reasoning
+# effort: Very high (xhigh) — devil's-advocate risk reasoning
 generate_agent "councillor-c" \
   "Devil's advocate on the council. Probes failure modes, threat models, and unvalidated assumptions in technical decisions." \
-  "${MODEL_OPUS}" \
+  "${MODEL_OPUS5}" \
   "read" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n')" \
@@ -1027,7 +1031,7 @@ PERMS
 # effort: Medium — executes scoped coding tasks
 generate_agent "developer" \
   "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs." \
-  "${MODEL_SONNET}" \
+  "${MODEL_SONNET5}" \
   "read write shell web subagent @context7${AWS_AGENT_TOOL} @builtin" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
@@ -1042,7 +1046,7 @@ if [[ "$ENABLE_DART" == true ]]; then
 # effort: Medium — Dart/Flutter execution
 generate_agent "dart-developer" \
   "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code — Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs." \
-  "${MODEL_SONNET}" \
+  "${MODEL_SONNET5}" \
   "read write shell web @dart @context7${AWS_AGENT_TOOL} @builtin" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
@@ -1254,6 +1258,38 @@ else
   log_warning "Permissions template not found at ${PERMS_FILE_SRC} — skipping"
 fi
 
+# ── CLI settings: per-model effort defaults (chat.modelDefaults) ──────────────
+# v3 has no per-agent effort field — effort is applied per-model via
+# ~/.kiro/settings/cli.json "chat.modelDefaults". Merge our block in WITHOUT
+# clobbering any existing keys (e.g. chat.defaultAgent). jq is a required dep.
+log_blank; log_info "Installing per-model effort defaults (cli.json)..."
+CLI_TEMPLATE_SRC="${REPO_SRC}/settings/cli.json"
+CLI_DST="${KIRO_HOME}/settings/cli.json"
+
+if [[ -f "$CLI_TEMPLATE_SRC" ]]; then
+  if [[ -f "$CLI_DST" ]]; then
+    cp "$CLI_DST" "${CLI_DST}.backup.$(date +%Y%m%d%H%M%S)"
+    log_info "Backed up existing cli.json"
+    # Merge chat.modelDefaults from the template into the existing config,
+    # preserving all other keys.
+    md_json="$(cat "$CLI_TEMPLATE_SRC")"
+    if jq --argjson md "$md_json" \
+         '. + {"chat.modelDefaults": ($md["chat.modelDefaults"])}' \
+         "$CLI_DST" > "${CLI_DST}.tmp"; then
+      mv "${CLI_DST}.tmp" "$CLI_DST"
+      log_success "Merged chat.modelDefaults into ${CLI_DST} (existing keys preserved)"
+    else
+      rm -f "${CLI_DST}.tmp"
+      log_warning "Failed to merge chat.modelDefaults into ${CLI_DST} — left unchanged"
+    fi
+  else
+    cp "$CLI_TEMPLATE_SRC" "$CLI_DST"
+    log_success "Installed per-model effort defaults to ${CLI_DST}"
+  fi
+else
+  log_warning "cli.json template not found at ${CLI_TEMPLATE_SRC} — skipping"
+fi
+
 # ── Skills ────────────────────────────────────────────────────────────────────
 log_blank; log_info "Installing skills..."
 SKILLS_SRC="${REPO_SRC}/skills"
@@ -1281,6 +1317,7 @@ echo -e "  ${BOLD}Skills installed:${NC}       ${SKILL_COUNT}"
 echo -e "  ${BOLD}Steering documents:${NC}     ${STEERING_COUNT}"
 echo -e "  ${BOLD}MCP config written:${NC}     ${MCP_DST}"
 echo -e "  ${BOLD}Permissions config:${NC}     ${PERMS_DST}"
+echo -e "  ${BOLD}Effort defaults:${NC}        ${CLI_DST}"
 echo -e "  ${BOLD}Node.js MCP runner:${NC}     ${NODE_RUNNER}"
 echo -e "  ${BOLD}Python MCP runner:${NC}      ${PYTHON_RUNNER}"
 echo -e "  ${BOLD}AWS tooling:${NC}            ${ENABLE_AWS}"

@@ -233,8 +233,8 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 |---|---|---|---|
 | `designer` | Opus | High — architecture + spec judgment | Software architect. Produces and maintains design specs in `.workbench/<task>/spec.md`. |
 | `planner` | Sonnet | Medium — codebase mapping + wave planning | Maps the codebase and produces a wave-based execution plan in `.workbench/<task>/task.md`. |
-| `developer` | Sonnet | Medium — executes scoped coding tasks | Writes and edits code. Always creates a feature branch; commits after each logical unit of work. |
-| `dart-developer` | Sonnet | Medium — Dart/Flutter execution | Dart/Flutter specialist (optional — installed only with Dart tooling). Same workflow as `developer`, plus the Dart MCP server for analysis, testing, pub.dev search, and running apps. |
+| `developer` | Sonnet 5 | Medium — executes scoped coding tasks | Writes and edits code. Always creates a feature branch; commits after each logical unit of work. |
+| `dart-developer` | Sonnet 5 | Medium — Dart/Flutter execution | Dart/Flutter specialist (optional — installed only with Dart tooling). Same workflow as `developer`, plus the Dart MCP server for analysis, testing, pub.dev search, and running apps. |
 | `simplifier` | Sonnet | Low-Medium — behaviour-preserving refactor | Refines recently changed code for clarity and maintainability without changing behaviour. Uses the git MCP server to scope changes; writes `.workbench/<task>/simplifier-notes.md`. Runs before the reviewer. |
 | `reviewer` | Opus | High — correctness/security/arch review | Code review against Fuse IT standards. Pass 1 simplifies; Pass 2 checks correctness, security, and architecture. |
 | `tester` | Sonnet | Medium — writes tests to pattern | Writes and runs tests. Reports coverage to `.workbench/<task>/test-results.md`. |
@@ -252,10 +252,14 @@ kiro --no-interactive agent run supervisor "Generate migration scripts"
 
 | Agent | Model | Effort | Purpose |
 |---|---|---|---|
-| `councillor-a` | Opus | Very high — deep architecture/security reasoning | Architecture and security perspective. |
-| `councillor-b` | Opus | Very high — pragmatism/ecosystem reasoning | Pragmatist — developer experience, ecosystem health, cost, incremental delivery. |
-| `councillor-c` | Opus | Very high — devil's-advocate risk reasoning | Devil's advocate — failure modes, threat models, unvalidated assumptions. |
-| `council-master` | Opus | Very high — synthesises 3 perspectives | Orchestrates all three councillors in parallel and synthesises a single recommendation. |
+| `councillor-a` | Opus 5 | Very high (xhigh) — deep architecture/security reasoning | Architecture and security perspective. |
+| `councillor-b` | Opus 5 | Very high (xhigh) — pragmatism/ecosystem reasoning | Pragmatist — developer experience, ecosystem health, cost, incremental delivery. |
+| `councillor-c` | Opus 5 | Very high (xhigh) — devil's-advocate risk reasoning | Devil's advocate — failure modes, threat models, unvalidated assumptions. |
+| `council-master` | Opus 5 | Very high (xhigh) — synthesises 3 perspectives | Orchestrates all three councillors in parallel and synthesises a single recommendation. |
+
+> **Effort is applied per-model, not per-agent.** Kiro v3 has no per-agent effort field, so the **Effort** column above reflects the effort tier of each agent's assigned model. The installer writes these tiers to `~/.kiro/settings/cli.json` under `chat.modelDefaults` (e.g. `claude-opus-5` → `xhigh`, `claude-sonnet-5`/`claude-sonnet-4.6` → `medium`, `claude-haiku-4.5` → `low`). All agents on the same model therefore share an effort level. You can override the effort for any individual session with the `/effort` slash command.
+>
+> **Note:** `claude-opus-5` and `claude-sonnet-5` are experimental preview models and may change before v3 GA.
 
 ---
 

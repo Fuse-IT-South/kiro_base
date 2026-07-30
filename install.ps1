@@ -612,10 +612,14 @@ try {
 # -- Model name variables (v3) -------------------------------------------------
 # Parameterised so version bumps require a single-line change.
 # v3 accepts 4.6 / 4.8 / 5 suffix variants; update here when promoting.
+# NOTE: opus-5 and sonnet-5 are experimental preview models -- the "-5" tier is
+# an early-access preview and may change before v3 GA.
 # TODO(v3-GA): confirm exact model IDs once v3 exits Early Access.
-$ModelSonnet = "claude-sonnet-4.6"
-$ModelOpus   = "claude-opus-4.8"
-$ModelHaiku  = "claude-haiku-4.5"
+$ModelOpus5   = "claude-opus-5"       # council x4 (experimental preview)
+$ModelOpus    = "claude-opus-4.8"     # designer, reviewer, debugger
+$ModelSonnet5 = "claude-sonnet-5"     # developer, dart-developer (experimental preview)
+$ModelSonnet  = "claude-sonnet-4.6"   # supervisor, planner, tester, researcher, simplifier
+$ModelHaiku   = "claude-haiku-4.5"    # documenter, project-manager
 
 # -- Agents --------------------------------------------------------------------
 Write-Blank
@@ -737,7 +741,7 @@ $AgentCount = 0
 
 # -- Design pipeline -----------------------------------------------------------
 
-# effort: Low-Medium — routing/classification, no code
+# effort: Low-Medium — routing/classification
 if (New-AgentMarkdown -Name "supervisor" `
     -Description "Single entry point for all work. Handles discovery conversation, classifies requests, and orchestrates all other agents. The only agent you need to call directly." `
     -Model $ModelSonnet `
@@ -757,37 +761,37 @@ if (New-AgentMarkdown -Name "designer" `
 
 # -- Council -------------------------------------------------------------------
 
-# effort: Very high — synthesises 3 perspectives
+# effort: Very high (xhigh) — synthesises 3 perspectives
 if (New-AgentMarkdown -Name "council-master" `
     -Description "Multi-perspective decision engine for high-stakes architectural and technical choices. Reasons through three independent lenses (architecture/security, pragmatism/ecosystem, devil's advocate) then synthesises a single recommendation." `
-    -Model $ModelOpus `
+    -Model $ModelOpus5 `
     -Tools @("read", "write") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -WelcomeMessage "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints."
 ) { $AgentCount++ }
 
-# effort: Very high — deep architecture/security reasoning
+# effort: Very high (xhigh) — architecture/security reasoning
 if (New-AgentMarkdown -Name "councillor-a" `
     -Description "Architecture and security perspective on the council. Evaluates structural soundness, scalability, and security implications of technical decisions." `
-    -Model $ModelOpus `
+    -Model $ModelOpus5 `
     -Tools @("read") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md") `
     -WelcomeMessage "Provide the decision question and context. I will assess it from an architecture and security perspective."
 ) { $AgentCount++ }
 
-# effort: Very high — pragmatism/ecosystem reasoning
+# effort: Very high (xhigh) — pragmatism/ecosystem reasoning
 if (New-AgentMarkdown -Name "councillor-b" `
     -Description "Pragmatism and ecosystem perspective on the council. Focuses on developer experience, ecosystem health, cost, and incremental delivery." `
-    -Model $ModelOpus `
+    -Model $ModelOpus5 `
     -Tools @("read") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md") `
     -WelcomeMessage "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective."
 ) { $AgentCount++ }
 
-# effort: Very high — devil's-advocate risk reasoning
+# effort: Very high (xhigh) — devil's-advocate risk reasoning
 if (New-AgentMarkdown -Name "councillor-c" `
     -Description "Devil's advocate on the council. Probes failure modes, threat models, and unvalidated assumptions in technical decisions." `
-    -Model $ModelOpus `
+    -Model $ModelOpus5 `
     -Tools @("read") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md") `
     -WelcomeMessage "Provide the decision question and context. I will stress-test it for failure modes and hidden risks."
@@ -849,7 +853,7 @@ if ($EnableAws) { $DevTools += "@aws-mcp" }
 # effort: Medium — executes scoped coding tasks
 if (New-AgentMarkdown -Name "developer" `
     -Description "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs." `
-    -Model $ModelSonnet `
+    -Model $ModelSonnet5 `
     -Tools $DevTools `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $DevPerms `
@@ -864,7 +868,7 @@ if ($EnableDart) {
     # effort: Medium — Dart/Flutter execution
     if (New-AgentMarkdown -Name "dart-developer" `
         -Description "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code -- Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs." `
-        -Model $ModelSonnet `
+        -Model $ModelSonnet5 `
         -Tools $DartDevTools `
         -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
         -PermissionsBlock $DevPerms `
@@ -1064,6 +1068,38 @@ if (Test-Path $PermsFileSrc) {
     Write-Warn "Permissions template not found at $PermsFileSrc -- skipping"
 }
 
+# -- CLI settings: per-model effort defaults (chat.modelDefaults) --------------
+# v3 has no per-agent effort field -- effort is applied per-model via
+# ~/.kiro/settings/cli.json "chat.modelDefaults". Merge our block in WITHOUT
+# clobbering any existing keys (e.g. chat.defaultAgent).
+Write-Blank; Write-Info "Installing per-model effort defaults (cli.json)..."
+$CliTemplateSrc = "$RepoSrc\settings\cli.json"
+$CliDst         = "$KiroHome\settings\cli.json"
+
+if (Test-Path $CliTemplateSrc) {
+    $CliTemplate = Get-Content $CliTemplateSrc -Raw | ConvertFrom-Json
+    if (Test-Path $CliDst) {
+        $backup = "$CliDst.backup.$(Get-Date -Format 'yyyyMMddHHmmss')"
+        Copy-Item $CliDst $backup -Force
+        Write-Info "Backed up existing cli.json to $backup"
+        try {
+            $CliExisting = Get-Content $CliDst -Raw | ConvertFrom-Json
+        } catch {
+            $CliExisting = [PSCustomObject]@{}
+        }
+        # Set/replace chat.modelDefaults, preserving all other keys.
+        $CliExisting | Add-Member -NotePropertyName "chat.modelDefaults" `
+            -NotePropertyValue $CliTemplate."chat.modelDefaults" -Force
+        $CliExisting | ConvertTo-Json -Depth 10 | Set-Content $CliDst -Encoding UTF8
+        Write-Ok "Merged chat.modelDefaults into $CliDst (existing keys preserved)"
+    } else {
+        Copy-Item $CliTemplateSrc $CliDst -Force
+        Write-Ok "Installed per-model effort defaults to $CliDst"
+    }
+} else {
+    Write-Warn "cli.json template not found at $CliTemplateSrc -- skipping"
+}
+
 # -- Skills --------------------------------------------------------------------
 Write-Blank; Write-Info "Installing skills..."
 $SkillsSrc = "$RepoSrc\skills"
@@ -1090,6 +1126,7 @@ Write-Host "  Skills installed:     $SkillCount"
 Write-Host "  Steering documents:   $SteeringCount"
 Write-Host "  MCP config written:   $McpDst"
 Write-Host "  Permissions config:   $PermsDst"
+Write-Host "  Effort defaults:      $CliDst"
 Write-Host "  Node.js MCP runner:   $NodeRunner"
 Write-Host "  Python MCP runner:    $PythonRunner"
 Write-Host "  AWS tooling:          $EnableAws"

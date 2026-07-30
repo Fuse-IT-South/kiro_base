@@ -722,3 +722,43 @@ Applied a cost-aware model mapping across all 16 agents in `install.sh` and `ins
 
 ### Note
 Applying this to the live `~/.kiro` requires re-running the installer. NOT run as part of this task.
+
+---
+
+## opus-5 council + sonnet-5 devs + per-model effort defaults (cli.json)
+
+### (A) Model tiers
+Added two preview tiers to both installers (install.sh ~L565-571, install.ps1 ~L616-622):
+- `MODEL_OPUS5="claude-opus-5"` / `$ModelOpus5` — council x4
+- `MODEL_SONNET5="claude-sonnet-5"` / `$ModelSonnet5` — developer, dart-developer
+Kept `MODEL_OPUS` (4.8), `MODEL_SONNET` (4.6), `MODEL_HAIKU` (4.5). Kept the `TODO(v3-GA)` comment and added a NOTE that opus-5/sonnet-5 are experimental preview tiers.
+
+Reassigned model args + effort comments in BOTH installers:
+- council-master, councillor-a/-b/-c → OPUS5, "Very high (xhigh) …"
+- developer, dart-developer → SONNET5, "Medium …"
+- supervisor comment normalised to "Low-Medium — routing/classification"
+- designer/reviewer/debugger stay OPUS (High); planner/tester/researcher/simplifier stay SONNET; documenter/project-manager stay HAIKU.
+
+Resolution verified (grep + uniq -c), identical in both files:
+OPUS5=4, OPUS=3, SONNET5=2, SONNET=5, HAIKU=2 → 16 agents, none empty.
+
+### (B) Effort template (per-model, no per-agent field in v3)
+- Created `settings/cli.json` with `chat.modelDefaults` mapping each model → `output_config.effort`
+  (opus-5=xhigh, opus-4.8=high, sonnet-5=medium, sonnet-4.6=medium, haiku-4.5=low).
+- install.sh: new step after the permissions install — backs up existing `~/.kiro/settings/cli.json`
+  (timestamped) then merges via `jq --argjson md "$md_json" '. + {"chat.modelDefaults": ($md["chat.modelDefaults"])}'`;
+  creates from template if absent. Added a summary line "Effort defaults".
+- install.ps1: mirrored via `ConvertFrom-Json` + `Add-Member -Force` (preserves existing keys) +
+  `ConvertTo-Json -Depth 10`; copy template if absent. Added matching summary line.
+
+### Verification
+- `bash -n install.sh` → OK
+- `jq empty settings/cli.json` → OK
+- Merge test: existing `{"chat.defaultAgent":"supervisor"}` + merge → `chat.defaultAgent` preserved AND
+  `chat.modelDefaults` added (opus-5=xhigh confirmed).
+- `pwsh` not installed on this host — ps1 not machine-validated; edits mirror sh structure.
+
+### (C) README
+Council rows → Opus 5 + "Very high (xhigh)"; developer/dart-developer → Sonnet 5.
+Added a note: effort is applied per-model via `~/.kiro/settings/cli.json` `chat.modelDefaults`
+(not per-agent) and can be overridden per session with `/effort`; plus a preview-model note.
