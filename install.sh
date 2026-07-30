@@ -69,7 +69,7 @@ detect_os
 # ── Banner ────────────────────────────────────────────────────────────────────
 echo ""
 echo -e "${BOLD}${CYAN}╔══════════════════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}${CYAN}║      Fuse IT Kiro Agentic Environment — Installer        ║${NC}"
+echo -e "${BOLD}${CYAN}║      Fuse IT Kiro v3 Agentic Environment — Installer     ║${NC}"
 echo -e "${BOLD}${CYAN}╚══════════════════════════════════════════════════════════╝${NC}"
 echo ""
 echo -e "  Detected OS:   ${BOLD}${OS}${NC}"

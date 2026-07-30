@@ -52,7 +52,7 @@ $Errors = 0
 # -- Banner --------------------------------------------------------------------
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "    Fuse IT Kiro Agentic Environment -- Installer           " -ForegroundColor Cyan
+Write-Host "    Fuse IT Kiro v3 Agentic Environment -- Installer        " -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Config path:   $KiroHome"
