@@ -1201,6 +1201,41 @@ generate_agent "project-manager" \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
 
 
+# ── Permissions ───────────────────────────────────────────────────────────────
+# Install a permissions.yaml template to ~/.kiro/settings/.
+# v3 uses declarative permissions instead of --trust-all-tools / supervised mode.
+# Default: standard developer config (deny-by-default, explicit allow-list).
+# CI/headless: capability:all — for automated pipelines only.
+log_blank; log_info "Installing permissions template..."
+PERMS_SRC="${REPO_SRC}/settings"
+PERMS_DST="${KIRO_HOME}/settings/permissions.yaml"
+PERMS_CI_SRC="${PERMS_SRC}/permissions-ci.yaml"
+PERMS_STD_SRC="${PERMS_SRC}/permissions.yaml"
+
+INSTALL_CI_PERMS=false
+# prompt_yesno returns non-zero for "n" — guard with || true so set -e does not abort
+prompt_yesno "Install CI/headless permissions (capability:all)? [Default: standard deny-by-default config]" "n" \
+  && INSTALL_CI_PERMS=true || true
+
+if [[ "$INSTALL_CI_PERMS" == true ]]; then
+  PERMS_FILE_SRC="$PERMS_CI_SRC"
+  log_info "Using CI/headless permissions (capability: all)"
+else
+  PERMS_FILE_SRC="$PERMS_STD_SRC"
+  log_info "Using standard developer permissions (deny-by-default)"
+fi
+
+if [[ -f "$PERMS_FILE_SRC" ]]; then
+  if [[ -f "$PERMS_DST" ]]; then
+    cp "$PERMS_DST" "${PERMS_DST}.backup.$(date +%Y%m%d%H%M%S)"
+    log_info "Backed up existing permissions.yaml"
+  fi
+  cp "$PERMS_FILE_SRC" "$PERMS_DST"
+  log_success "permissions.yaml installed to ${PERMS_DST}"
+else
+  log_warning "Permissions template not found at ${PERMS_FILE_SRC} — skipping"
+fi
+
 # ── Skills ────────────────────────────────────────────────────────────────────
 log_blank; log_info "Installing skills..."
 SKILLS_SRC="${REPO_SRC}/skills"
@@ -1227,6 +1262,7 @@ echo -e "  ${BOLD}Hooks installed:${NC}        ${HOOK_JSON_COUNT}"
 echo -e "  ${BOLD}Skills installed:${NC}       ${SKILL_COUNT}"
 echo -e "  ${BOLD}Steering documents:${NC}     ${STEERING_COUNT}"
 echo -e "  ${BOLD}MCP config written:${NC}     ${MCP_DST}"
+echo -e "  ${BOLD}Permissions config:${NC}     ${PERMS_DST}"
 echo -e "  ${BOLD}Node.js MCP runner:${NC}     ${NODE_RUNNER}"
 echo -e "  ${BOLD}Python MCP runner:${NC}      ${PYTHON_RUNNER}"
 echo -e "  ${BOLD}AWS tooling:${NC}            ${ENABLE_AWS}"

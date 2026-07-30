@@ -1014,6 +1014,39 @@ if (New-AgentMarkdown -Name "project-manager" `
     -WelcomeMessage "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there."
 ) { $AgentCount++ }
 
+# -- Permissions ---------------------------------------------------------------
+# Install a permissions.yaml template to $KiroHome\settings\.
+# v3 uses declarative permissions instead of --trust-all-tools / supervised mode.
+# Default: standard developer config (deny-by-default, explicit allow-list).
+# CI/headless: capability:all -- for automated pipelines only.
+Write-Blank; Write-Info "Installing permissions template..."
+$PermsSrc    = "$RepoSrc\settings"
+$PermsDst    = "$KiroHome\settings\permissions.yaml"
+$PermsCiSrc  = "$PermsSrc\permissions-ci.yaml"
+$PermsStdSrc = "$PermsSrc\permissions.yaml"
+
+$InstallCiPerms = Read-YesNo "Install CI/headless permissions (capability:all)? [Default: standard deny-by-default config]" "n"
+
+if ($InstallCiPerms) {
+    $PermsFileSrc = $PermsCiSrc
+    Write-Info "Using CI/headless permissions (capability: all)"
+} else {
+    $PermsFileSrc = $PermsStdSrc
+    Write-Info "Using standard developer permissions (deny-by-default)"
+}
+
+if (Test-Path $PermsFileSrc) {
+    if (Test-Path $PermsDst) {
+        $backup = "$PermsDst.backup.$(Get-Date -Format 'yyyyMMddHHmmss')"
+        Copy-Item $PermsDst $backup -Force
+        Write-Info "Backed up existing permissions.yaml to $backup"
+    }
+    Copy-Item $PermsFileSrc $PermsDst -Force
+    Write-Ok "permissions.yaml installed to $PermsDst"
+} else {
+    Write-Warn "Permissions template not found at $PermsFileSrc -- skipping"
+}
+
 # -- Skills --------------------------------------------------------------------
 Write-Blank; Write-Info "Installing skills..."
 $SkillsSrc = "$RepoSrc\skills"
@@ -1039,6 +1072,7 @@ Write-Host "  Hooks installed:      $HookJsonCount"
 Write-Host "  Skills installed:     $SkillCount"
 Write-Host "  Steering documents:   $SteeringCount"
 Write-Host "  MCP config written:   $McpDst"
+Write-Host "  Permissions config:   $PermsDst"
 Write-Host "  Node.js MCP runner:   $NodeRunner"
 Write-Host "  Python MCP runner:    $PythonRunner"
 Write-Host "  AWS tooling:          $EnableAws"

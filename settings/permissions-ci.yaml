@@ -1,0 +1,14 @@
+# Fuse IT — Kiro v3 Permissions Template (CI / Headless ONLY)
+# Install to: ~/.kiro/settings/permissions.yaml IN CI ENVIRONMENTS ONLY.
+# WARNING: This grants capability:all. DO NOT use as a default for developer machines.
+# Use settings/permissions.yaml (the standard config) for local development.
+#
+# Reference: https://kiro.dev/docs/cli/permissions
+
+version: v1
+
+rules:
+  # CI/headless ONLY — grants full capability to avoid interactive approval prompts
+  # in automated pipelines. Never ship this as a default for developer workstations.
+  - capability: all
+    effect: allow
