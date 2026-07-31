@@ -90,3 +90,82 @@ single-writer, name-equality, resolution-order (native first, else fallback).
 
 Front-half agents (Wave A). Installer `resources` frontmatter (§7). README (§8). Claude Code layer
 (§6). Bug/Research/Council pipelines. sync-specs git-diff commands left as-is (read-only, unchanged).
+
+## Wave C — installer resources + README/CLAUDE divergence (developer)
+
+Branch: `feat/v3-spec-pipeline`.
+
+### install.sh + install.ps1 — SPEC_DIR read-resources (spec §7)
+
+Added three `.kiro/specs/` read-only `file://` globs to the generated `resources` list of the
+**five back-half agents** (developer, reviewer, tester, simplifier, documenter) in BOTH installers,
+alongside the existing steering + skill entries:
+
+```
+file://.kiro/specs/*/requirements.md
+file://.kiro/specs/*/design.md
+file://.kiro/specs/*/tasks.md
+```
+
+Placement: after the two steering globs, before the two skill globs. Glob so it resolves per active
+task at runtime (concrete `<name>` known only then, per §4).
+
+- **install.sh**: edited the five `generate_agent` resources `printf` strings (anchored on each
+  agent's unique perms var + welcome prompt for a safe single-occurrence match, since all five
+  share an identical base resources string). tester anchored on its inline heredoc `<<'PERMS'`
+  opener. Note: the five back-half agents' original resources lists contained only steering + skill
+  entries (NO `.workbench/` glob — only `supervisor` and `project-manager` carry that). I did **not**
+  invent a `.workbench/` entry for them (they reach `.workbench/` via the `read`/`write` tags and
+  `fs_write` allow-lists, not `resources`). Only the three spec globs were added — minimal change.
+- **install.ps1**: edited the five `-Resources @(...)` arrays identically, anchored on
+  `-PermissionsBlock` + `-WelcomeMessage`.
+
+**Single-writer confirmed (spec §5.3 / §7.3, R7):** the developer `fs_write` allow-list
+(`_DEV_PERMS` / `$DevPerms`) does **NOT** include `.kiro/specs/**` and I did not add it. Custom
+agents READ SPEC_DIR only; the built-in Spec agent (via the user) is the sole writer in the native
+path. `grep '.kiro/specs/\*\*'` over both installers returns nothing in any `fs_write` block.
+
+**No agent dropped.** `designer` and `planner` `generate_agent`/`New-AgentMarkdown` calls remain
+intact in both installers (KEEP decision, §3/§7.1).
+
+**Verification:** `bash -n install.sh` → SYNTAX_OK (exit 0). `grep -c` of the requirements glob = 5
+in each installer. `pwsh` is not installed on this host, so install.ps1 could not be AST-parsed;
+edits were surgical additions inside existing single-line array literals (structure unchanged).
+
+### README.md — 6 sections (spec §8)
+
+1. **CLI Workflow code block** — routing example rewritten: New feature = "you run /spec new <name>
+   in the TUI → supervisor reads .kiro/specs/<name>/ → developer → simplifier → reviewer → tester →
+   documenter"; Amendment = "/spec <name> resume"; Quick change marked "(fallback, no /spec)".
+   Footer notes native specs in `.kiro/specs/<name>/`, runtime handoff in `.workbench/<name>/`.
+2. **Request Classification table** — Build-me/new-feature row → `/spec new <name>`; Also-add row →
+   `/spec <name>` resume (fallback designer shim); "Clear task" row → spec in `.kiro/specs/<name>/`;
+   added a "Quick change, no /spec desired (fallback)" row. Bug/research/council rows unchanged.
+3. **Core Pipeline Agents table** — annotated `designer` and `planner` as "Fallback / Claude Code
+   front-end — superseded by native /spec in the Kiro CLI v3 native path"; planner note adds that
+   the supervisor derives waves directly from `tasks.md` and does not call planner in the native path.
+4. **Inter-Agent Communication** — replaced the single `.workbench/` table with the SPEC_DIR vs
+   HANDOFF_DIR split: intro bullets defining both dirs + resolution order, a SPEC_DIR table
+   (requirements/design/tasks, written by built-in Spec agent) and a HANDOFF_DIR table (spec/task
+   marked fallback/Claude-Code-only + all runtime artifacts).
+5. **Claude Code auto-routing** — added a "Spec front-end divergence (v3)" paragraph: Claude Code
+   has no `/spec`, keeps designer+planner+`.workbench/`, do not create `.kiro/specs/`, layers
+   converge at the back half.
+6. **v3 Early Access callout** — added a "Native-spec front-end (experimental, not on `main`)"
+   note: user drives `/spec` manually (TUI-only; supervisor cannot drive it), not merged to `main`
+   until GA, never use `/spec run`.
+
+### Claude Code divergence (spec §6)
+
+- **CLAUDE.md** — added a "Spec front-end divergence (v3)" paragraph under "Routing in Claude Code
+  vs Kiro CLI": keeps designer/planner + `.workbench/`; explicit non-goal to emulate `/spec` or
+  create `.kiro/specs/` in Claude Code.
+- **.claude/agents/supervisor.md** — appended a "No native `/spec` in Claude Code" note to the
+  existing Claude Code note block: designer→planner remain the front half, `.workbench/` is source
+  of truth, non-goal to create `.kiro/specs/`.
+
+### Not touched (out of scope for Wave C)
+
+Agent `.md` prompts (Wave A/B). `generate_agent`/`New-AgentMarkdown` function bodies, model
+defaults, permission templates (unchanged beyond the resources arrays). Installation/MCP/Zoho/hooks
+README sections. The `.claude/` `designer.md`/`planner.md` prompts (intentionally kept unchanged).

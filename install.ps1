@@ -923,7 +923,7 @@ if (New-AgentMarkdown -Name "developer" `
     -Description "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs." `
     -Model $ModelSonnet5 `
     -Tools $DevTools `
-    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $DevPerms `
     -WelcomeMessage "Provide the task name and your specific sub-task. I will read the plan and implement it."
 ) { $AgentCount++ }
@@ -964,7 +964,7 @@ if (New-AgentMarkdown -Name "reviewer" `
     -Description "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md." `
     -Model $ModelOpus `
     -Tools @("read", "write", "shell") `
-    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $ReviewerPerms `
     -WelcomeMessage "Provide the task name. I will refine and review the implemented code."
 ) { $AgentCount++ }
@@ -1005,7 +1005,7 @@ if (New-AgentMarkdown -Name "simplifier" `
     -Description "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md." `
     -Model $ModelSonnet `
     -Tools @("read", "write", "shell", "@git", "@builtin") `
-    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $SimplifierPerms `
     -WelcomeMessage "Provide the task name. I will simplify the recently changed code without altering its behaviour."
 ) { $AgentCount++ }
@@ -1058,7 +1058,7 @@ if (New-AgentMarkdown -Name "tester" `
     -Description "QA engineer. Designs and writes tests for implemented code, analyses coverage gaps, and verifies behaviour. Follows existing testing framework and patterns. Produces test-notes.md." `
     -Model $ModelSonnet `
     -Tools @("read", "write", "shell") `
-    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $TesterPerms `
     -WelcomeMessage "Provide the task name. I will write tests for the implemented code."
 ) { $AgentCount++ }
@@ -1088,7 +1088,7 @@ if (New-AgentMarkdown -Name "documenter" `
     -Description "Documentation specialist. Generates and maintains incremental project documentation after implementation work is completed. Reads implementation files and produces clear domain docs in docs/." `
     -Model $ModelHaiku `
     -Tools @("read", "write") `
-    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $ReadonlyPerms `
     -WelcomeMessage "Provide the task name and developer report. I will document what was built."
 ) { $AgentCount++ }

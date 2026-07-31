@@ -1035,7 +1035,7 @@ generate_agent "developer" \
   "${MODEL_SONNET5}" \
   "read write shell web subagent @context7${AWS_AGENT_TOOL} @builtin" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_DEV_PERMS}" \
   "Provide the task name and your specific sub-task. I will read the plan and implement it." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -1080,7 +1080,7 @@ generate_agent "reviewer" \
   "${MODEL_OPUS}" \
   "read write shell" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_REVIEWER_PERMS}" \
   "Provide the task name. I will refine and review the implemented code." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -1123,7 +1123,7 @@ generate_agent "simplifier" \
   "${MODEL_SONNET}" \
   "read write shell @git @builtin" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_SIMPLIFIER_PERMS}" \
   "Provide the task name. I will simplify the recently changed code without altering its behaviour." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -1148,7 +1148,7 @@ generate_agent "tester" \
   "${MODEL_SONNET}" \
   "read write shell" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "$(cat <<'PERMS'
     - capability: shell
       effect: allow
@@ -1211,7 +1211,7 @@ generate_agent "documenter" \
   "${MODEL_HAIKU}" \
   "read write" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_READONLY_PERMS}" \
   "Provide the task name and developer report. I will document what was built." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))

@@ -33,6 +33,8 @@ This project uses the Fuse IT agentic development workflow. Specialist sub-agent
 
 **Recommendation**: Invoke `supervisor` explicitly for all tasks to get the full orchestrated pipeline (discovery → design → plan → develop → simplify → review → test). Invoke specialists directly only for targeted, single-purpose tasks (e.g. "run researcher on X" or "run debugger on this error").
 
+**Spec front-end divergence (v3):** Kiro CLI v3 uses the native `/spec` feature to produce `.kiro/specs/<name>/{requirements,design,tasks}.md` and retires `designer`/`planner` from the *native* Kiro path. **Claude Code has no `/spec` equivalent**, so this layer keeps `designer` and `planner` and the `.workbench/<name>/{spec.md,task.md}` artifacts exactly as before — they are the front of the Claude Code pipeline. **Explicit non-goal:** do not attempt to emulate the native `/spec` lifecycle or create `.kiro/specs/` in Claude Code — it has no runtime that manages them. The `.workbench/` protocol is the Claude Code source of truth; the two layers diverge at the front half and converge at the shared `developer → simplifier → reviewer → tester` back half.
+
 ### Request Classification (supervisor handles this automatically)
 
 | What you say | Pipeline |

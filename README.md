@@ -173,6 +173,8 @@ kiro-cli login
 > - **Verify:** `kiro-cli agent list` shows the agents, then launch `kiro-cli --v3` and run `/agent` in the TUI to confirm agent selection works.
 >
 > **v3 requires the TUI.** The classic non-TUI / `--no-interactive` headless mode is **not supported by the v3 engine** — headless runs use v2. For CI/headless full-trust, use a `permissions.yaml` template with `capability: all` (see [permissions-ci.yaml](#) / `settings/permissions-ci.yaml`) rather than any `--trust-all-tools` flag (that flag was removed in v3).
+>
+> **Native-spec front-end (experimental, not on `main`).** In the Kiro CLI v3 path the native `/spec` feature owns the front of the pipeline: you run `/spec new <name>` in the TUI to author `.kiro/specs/<name>/{requirements,design,tasks}.md`, then hand off to `supervisor`, which reads those artifacts and drives the existing `developer → simplifier → reviewer → tester → documenter` back half. This front-end lives on a **separate experimental branch and is not merged to `main` until v3 GA** — `main` stays on the v2 `designer`/`planner` + `.workbench/` model. The supervisor **cannot** drive `/spec` for you (it is TUI-only); **you must run `/spec` manually** before handing off. Never use `/spec run` — its autonomous execution bypasses the simplify/review/test quality gates.
 
 ---
 
@@ -191,23 +193,26 @@ kiro-cli --v3 --agent supervisor
 # Once the supervisor session is open, describe what you want, e.g.
 #   "Build a REST API endpoint for user registration"
 # and it routes automatically based on request type:
-# New feature  → designer → planner → developer → reviewer → tester
-# Quick change → designer (updates spec) → planner → developer → reviewer
+# New feature  → you run /spec new <name> in the TUI (native Requirements→Design→Tasks)
+#                → supervisor reads .kiro/specs/<name>/ → developer → simplifier → reviewer → tester → documenter
+# Amendment    → you run /spec <name> to resume → supervisor re-reads .kiro/specs/<name>/ → developer → reviewer
+# Quick change → (fallback, no /spec) designer updates spec → planner → developer → reviewer
 # Bug          → debugger → developer → reviewer
 # Research     → researcher
 # Hard decision → council-master (calls councillor-a, -b, -c in parallel)
 
-# All outputs land in .workbench/rest-api-endpoint/
-# No further commands needed — supervisor orchestrates the full pipeline
+# Native spec/design/tasks live in .kiro/specs/<name>/; runtime handoff notes in .workbench/<name>/
+# No further commands needed — supervisor orchestrates the back half after you author the spec
 ```
 
 ### Request Classification
 
 | What you say | What supervisor does |
 |---|---|
-| "Build me...", "I want...", new feature | Discovery → designer → planner → developer → reviewer → tester |
-| "Also add...", "Update it to...", "Quickly add..." | designer updates spec → planner → developer → reviewer |
-| Clear task with spec already in `.workbench/` | planner → developer → reviewer → tester |
+| "Build me...", "I want...", new feature | You run `/spec new <name>` in the TUI (native Requirements→Design→Tasks) → supervisor reads `.kiro/specs/<name>/` → developer → simplifier → reviewer → tester → documenter |
+| "Also add...", "Update it to...", "Quickly add..." | You run `/spec <name>` to resume → supervisor re-reads `.kiro/specs/<name>/` → developer → reviewer (fallback: designer updates `.workbench/<name>/spec.md`) |
+| Clear task with spec already in `.kiro/specs/<name>/` | supervisor reads `.kiro/specs/<name>/` → developer → reviewer → tester |
+| Quick change, no `/spec` desired (fallback) | designer updates spec → planner → developer → reviewer |
 | "Not working", "bug", error message | debugger → developer → reviewer |
 | "How does", "what is", research question | researcher |
 | "Should we use X or Y", architectural trade-off | council-master |
@@ -257,8 +262,8 @@ kiro-cli --no-interactive --agent supervisor "Generate migration scripts"
 
 | Agent | Model | Effort | Purpose |
 |---|---|---|---|
-| `designer` | Opus | High — architecture + spec judgment | Software architect. Produces and maintains design specs in `.workbench/<task>/spec.md`. |
-| `planner` | Sonnet | Medium — codebase mapping + wave planning | Maps the codebase and produces a wave-based execution plan in `.workbench/<task>/task.md`. |
+| `designer` | Opus | High — architecture + spec judgment | Software architect. **Fallback / Claude Code front-end — superseded by native `/spec` in the Kiro CLI v3 native path.** Produces and maintains design specs in `.workbench/<task>/spec.md` when native `/spec` is unavailable or not desired (quick/no-spec tasks, Claude Code layer). |
+| `planner` | Sonnet | Medium — codebase mapping + wave planning | Maps the codebase and produces a wave-based execution plan in `.workbench/<task>/task.md`. **Fallback / Claude Code front-end — in the Kiro CLI v3 native path the supervisor derives waves directly from `.kiro/specs/<name>/tasks.md` and does not call planner.** |
 | `developer` | Sonnet 5 | Medium — executes scoped coding tasks | Writes and edits code. Always creates a feature branch; commits after each logical unit of work. |
 | `dart-developer` | Sonnet 5 | Medium — Dart/Flutter execution | Dart/Flutter specialist (optional — installed only with Dart tooling). Same workflow as `developer`, plus the Dart MCP server for analysis, testing, pub.dev search, and running apps. |
 | `simplifier` | Sonnet | Low-Medium — behaviour-preserving refactor | Refines recently changed code for clarity and maintainability without changing behaviour. Uses the git MCP server to scope changes; writes `.workbench/<task>/simplifier-notes.md`. Runs before the reviewer. |
@@ -291,12 +296,27 @@ kiro-cli --no-interactive --agent supervisor "Generate migration scripts"
 
 ### Inter-Agent Communication (`.workbench/`)
 
-All agents communicate through a shared `.workbench/<task-name>/` directory in your project. See `steering/workbench-protocol.md` for the full spec.
+All agents communicate through two directories in your project. See `steering/workbench-protocol.md` for the full spec.
+
+- **SPEC_DIR — `.kiro/specs/<name>/`** — the native v3 Specs store (`requirements.md`, `design.md`, `tasks.md`). Authored via `/spec` (single-writer = the built-in Spec agent / you); the back-half agents **read** it. This is where the planning artifacts live in the Kiro CLI v3 native path.
+- **HANDOFF_DIR — `.workbench/<name>/`** — the runtime inter-agent IPC store. Holds all back-half handoff artifacts (dev-notes, review, test-results, etc.). In the **fallback path and the Claude Code layer** (no native `/spec`), the planning artifacts `spec.md`/`task.md` also live here.
+
+Agents resolve the spec source at runtime: prefer `.kiro/specs/<name>/` if present, else fall back to `.workbench/<name>/spec.md` + `task.md`. The `<name>` is the identical kebab-case string for both directories.
+
+**SPEC_DIR — `.kiro/specs/<name>/` (native v3, authored via `/spec`)**
 
 | File | Written by | Read by |
 |---|---|---|
-| `spec.md` | designer | planner, developer |
-| `task.md` | planner | developer, reviewer, tester |
+| `requirements.md` | built-in Spec agent (you, via `/spec`) | developer, reviewer, tester, documenter, supervisor |
+| `design.md` | built-in Spec agent | developer, simplifier, reviewer, documenter, supervisor |
+| `tasks.md` | built-in Spec agent | supervisor (derives waves), developer, reviewer, tester |
+
+**HANDOFF_DIR — `.workbench/<name>/` (runtime IPC)**
+
+| File | Written by | Read by |
+|---|---|---|
+| `spec.md` *(fallback / Claude Code only)* | designer | planner, developer |
+| `task.md` *(fallback / Claude Code only)* | planner | developer, reviewer, tester |
 | `dev-notes.md` | developer (append) | reviewer |
 | `simplifier-notes.md` | simplifier | reviewer, supervisor |
 | `feedback-investigation.md` | debugger | developer |
@@ -692,6 +712,8 @@ CLAUDE.md                 # Root context file (loaded into every session)
 - In Claude Code: Simple requests may go directly to `developer` or `researcher`. Complex multi-wave tasks benefit from explicitly invoking `supervisor` first.
 
 **Recommendation**: For any non-trivial task, start with: `@supervisor Build me [feature]`. The supervisor will run discovery, call designer, get plan confirmation, and orchestrate waves exactly as described in the pipeline. For standalone lookups or quick fixes, calling a specialist directly is fine.
+
+**Spec front-end divergence (v3)**: Claude Code has **no native `/spec` feature**. Where the Kiro CLI v3 native path retires `designer`/`planner` in favour of `/spec`-authored `.kiro/specs/<name>/{requirements,design,tasks}.md`, the Claude Code layer **keeps `designer` + `planner` and the `.workbench/<name>/{spec.md,task.md}` artifacts unchanged** — they are the front of the Claude Code pipeline. Do not attempt to create `.kiro/specs/` in Claude Code; it has no runtime that manages them. The two layers intentionally diverge at the front half and converge at the shared `developer → simplifier → reviewer → tester` back half over `.workbench/`.
 
 ### Install for a Project
 
