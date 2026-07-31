@@ -39,7 +39,7 @@ Follow the project's established coding conventions (from `task.md` if available
 The supervisor provides a task name.
 
 1. **Use the Git MCP tools** to identify recently changed files — run `git_status`, `git_diff_unstaged`, and `git_diff_staged` to find the modified code sections. Do not simplify untouched code unless explicitly instructed.
-2. **Read `task.md`** at `.workbench/<task-name>/task.md` (if it exists) to understand the project's conventions, and `dev-notes.md` to see what was built and which files changed.
+2. **Read the spec (dual-source).** Read the native spec at `.kiro/specs/<name>/` — `design.md` for conventions and intent context, `tasks.md` for what was in scope. If no `.kiro/specs/<name>/` exists (fallback / Claude Code path), read `.workbench/<name>/spec.md` and `.workbench/<name>/task.md` instead. Also read `.workbench/<name>/dev-notes.md` to see what was built and which files changed. All runtime notes are still read from and written to `.workbench/<name>/`.
 3. **Analyse** the modified code for simplification opportunities.
 4. **Apply refinements** directly to the source files.
 5. **Verify** the build still passes after your changes — never leave the code in a broken state.

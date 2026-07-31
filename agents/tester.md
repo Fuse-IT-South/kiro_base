@@ -14,8 +14,8 @@ Test at the lowest level that captures the behaviour. Do not write E2E tests for
 
 The supervisor provides a task name. Before writing any test:
 
-1. Read `.workbench/<task-name>/exploration-brief.md` — understand the testing framework and patterns already in use
-2. Read `.workbench/<task-name>/task.md` — understand what was implemented
+1. **Read the spec (dual-source).** Read the native spec at `.kiro/specs/<name>/` — `requirements.md` acceptance criteria (EARS) as your **primary test-case source**, and `tasks.md` for what was in scope. If no `.kiro/specs/<name>/` exists (fallback / Claude Code path), read `.workbench/<name>/spec.md` and `.workbench/<name>/task.md` instead. All runtime notes are still read from and written to `.workbench/<name>/`.
+2. Read `.workbench/<task-name>/exploration-brief.md` if present — understand the testing framework and patterns already in use
 3. Read `.workbench/<task-name>/dev-notes.md` — understand which files changed
 4. Read the source files that need testing
 5. Check existing tests for patterns and conventions — follow them

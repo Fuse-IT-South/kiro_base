@@ -58,8 +58,8 @@ Evaluate the refined code against the following framework:
 
 The supervisor provides a task name.
 
-1. Read `.workbench/<task-name>/task.md` — conventions and what was supposed to be built
-2. Read `.workbench/<task-name>/dev-notes.md` — what was actually built and which files changed
+1. **Read the spec (dual-source).** Read the native spec at `.kiro/specs/<name>/` — `requirements.md` to confirm the code meets the acceptance criteria, `design.md` for architecture conformance, `tasks.md` to confirm scope was met. If no `.kiro/specs/<name>/` exists (fallback / Claude Code path), read `.workbench/<name>/spec.md` and `.workbench/<name>/task.md` instead. All runtime notes are still read from and written to `.workbench/<name>/`.
+2. Read `.workbench/<task-name>/dev-notes.md` and `.workbench/<task-name>/simplifier-notes.md` — what was actually built, which files changed, and what was simplified
 3. Read all files listed in dev-notes as created or modified
 4. **Run Pass 1** — apply simplification directly to source files, verify build passes
 5. **Run Pass 2** — review the refined code, write review.md

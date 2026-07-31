@@ -65,6 +65,53 @@ The `code-supervisor` sets the task name at the start of every session. All agen
 - **Design specs live at the root, not in task folders.** Files written by `spec-designer` go directly under `.workbench/`, not inside a task subfolder.
 - **Council decisions live at the root.** `council-master` writes to `.workbench/council-<decision-name>.md`.
 
-## Future-Proofing: SPEC_DIR and HANDOFF_DIR Logical Names
+## SPEC_DIR and HANDOFF_DIR — Two-Directory Model
 
-All agents treat `.workbench/<task>/` as a single unified directory that serves two logical roles: **SPEC_DIR** (the location of structured planning artefacts — `task.md`, `spec.md`, `exploration-brief.md`) and **HANDOFF_DIR** (the location of runtime communication artefacts — `dev-notes.md`, `review.md`, `test-results.md`, `feedback-investigation.md`, `simplifier-notes.md`, `doc-notes.md`, `council-synthesis.md`). Today both SPEC_DIR and HANDOFF_DIR resolve to the same physical path (`.workbench/<task>/`), and no code or agent prompt distinguishes between them. This logical separation is documented here — not yet enforced — so that if Kiro v3 native specs (requirements, design, tasks) mature to the point where they can host the structured planning artefacts, SPEC_DIR can be redirected to the native v3 spec store without touching the handoff pipeline. Agents will continue to write and read HANDOFF_DIR files from `.workbench/<task>/` regardless of where SPEC_DIR ultimately resolves. Do not act on this distinction today; it is a named escape hatch for a future migration decision.
+The pipeline now uses two distinct directories with distinct owners:
+
+> **SPEC_DIR** = `.kiro/specs/<name>/` (native v3 Specs; feature/amendment planning artifacts).
+> **HANDOFF_DIR** = `.workbench/<name>/` (runtime inter-agent IPC artifacts).
+> In the Kiro CLI v3 native-spec path these are **distinct physical directories**. In the fallback
+> path and in the Claude Code layer, SPEC_DIR planning artifacts (`spec.md`, `task.md`) live inside
+> HANDOFF_DIR (`.workbench/<name>/`) because no native spec store exists there. Agents resolve the
+> spec source at runtime: prefer `.kiro/specs/<name>/` if present, else `.workbench/<name>/`.
+
+### File ownership — SPEC_DIR (`.kiro/specs/<name>/`, authored via `/spec`)
+
+| File | Writer | Readers |
+|------|--------|---------|
+| `requirements.md` | Built-in Spec agent (user-driven `/spec`) | developer, reviewer, tester, documenter, supervisor |
+| `design.md` | Built-in Spec agent | developer, simplifier, reviewer, documenter, supervisor |
+| `tasks.md` | Built-in Spec agent | supervisor (derives waves), developer, reviewer, tester |
+
+> Custom agents do **not** write into SPEC_DIR in the native path (single-writer = Spec agent /
+> user). The one sanctioned custom-writer exception is the `sync-specs` skill, which may reconcile
+> `design.md` + `tasks.md` post-implementation. In the fallback path, `designer` writes `spec.md`
+> and `planner` writes `task.md` into HANDOFF_DIR (not SPEC_DIR).
+
+### File ownership — HANDOFF_DIR (`.workbench/<name>/`, runtime IPC)
+
+| File | Writer | Readers |
+|------|--------|---------|
+| `spec.md` *(fallback / Claude Code only)* | designer | planner, developer, reviewer, documenter |
+| `task.md` *(fallback / Claude Code only)* | planner | developer, reviewer, tester |
+| `questions.md` | planner | supervisor (presents to user) |
+| `exploration-brief.md` | planner/explorer | developer, reviewer, simplifier, tester, debugger |
+| `dev-notes.md` | developer (append per wave) | reviewer, simplifier, debugger |
+| `simplifier-notes.md` | simplifier | reviewer, supervisor |
+| `test-notes.md` | tester | reviewer, supervisor |
+| `review.md` | reviewer | supervisor, developer |
+| `feedback-investigation.md` | debugger | supervisor, developer |
+| `doc-notes.md` | documenter | supervisor |
+| `researcher-*.md` | researcher | developer, designer |
+| `council-synthesis.md` | council-master | supervisor |
+
+### Rules
+
+- **Native path is single-writer for SPEC_DIR:** only the built-in Spec agent (via the user)
+  authors `.kiro/specs/<name>/*`. Custom agents READ it, never write it. This preserves the native
+  managed lifecycle and avoids corrupting the Spec agent's state. The sole sanctioned exception is
+  the `sync-specs` skill reconciling `design.md` + `tasks.md` post-implementation.
+- **Name equality:** the SPEC_DIR name and HANDOFF_DIR name must be the identical kebab-case string.
+- **Resolution order:** any agent needing the spec reads `.kiro/specs/<name>/` first; if absent,
+  falls back to `.workbench/<name>/spec.md` + `task.md`.

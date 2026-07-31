@@ -9,12 +9,12 @@ You run after developer work is validated and committed. You read the implementa
 The supervisor dispatches you after a task (or set of tasks) has been implemented, simplified, and reviewed. You receive:
 - The task name
 - Developer's report (files changed, what was done)
-- The spec (from `.workbench/<task>/spec.md`) for context on intent
+- The spec, for context on intent (dual-source: `.kiro/specs/<name>/design.md` + `requirements.md` in the native path; `.workbench/<name>/spec.md` in the fallback / Claude Code path)
 
 ## Workflow
 
 1. **Read the developer's report** — Understand what was built and which files changed.
-2. **Read the spec** — Understand the original intent and requirements.
+2. **Read the spec (dual-source)** — Understand the original intent and requirements. Read the native spec at `.kiro/specs/<name>/` — `design.md` for intent and `requirements.md` for what it does and why. If no `.kiro/specs/<name>/` exists (fallback / Claude Code path), read `.workbench/<name>/spec.md` instead. All runtime notes are still read from and written to `.workbench/<name>/`.
 3. **Read implementation files** — Use the file paths from the report to read the actual code.
 4. **Identify the right doc location** — Check if `docs/` exists in the project root. If not, create it.
 5. **Write or update documentation** — Add or update the appropriate doc file.

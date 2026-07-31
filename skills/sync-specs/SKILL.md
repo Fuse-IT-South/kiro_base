@@ -1,6 +1,6 @@
 ---
 name: sync-specs
-description: Update spec files in .workbench/ to match the current state of the code after implementation
+description: Update spec files to match the current state of the code after implementation — native `.kiro/specs/<name>/` in the Kiro v3 path, `.workbench/<name>/` in the fallback / Claude Code path
 license: MIT
 compatibility: kiro
 metadata:
@@ -10,7 +10,12 @@ metadata:
 
 ## What I do
 
-I review all code changes on the current branch and update the corresponding spec files in `.workbench/<task>/` so they accurately reflect what the code actually does. Specs drift during implementation — this skill brings them back in sync.
+I review all code changes on the current branch and update the corresponding spec files so they accurately reflect what the code actually does. Specs drift during implementation — this skill brings them back in sync.
+
+I reconcile the spec at its source of truth (dual-source):
+
+- **Native path (Kiro CLI v3):** if `.kiro/specs/<name>/` exists, I reconcile `design.md` and `tasks.md` there. Writing to SPEC_DIR is normally reserved for the built-in Spec agent, but post-implementation reconciliation by this skill is the **one sanctioned custom-writer exception** (see `workbench-protocol.md` and OQ-9). I never touch `requirements.md`.
+- **Fallback / Claude Code path:** if no `.kiro/specs/<name>/` exists, I update `.workbench/<name>/spec.md` and `.workbench/<name>/task.md`.
 
 ## When to use me
 
@@ -29,21 +34,24 @@ Activate phrases:
 
 ### Step 1: Identify the spec directory
 
-I look for the task's workbench directory. I check in order:
+I first derive the task `<name>` (from the provided task name, or the current git branch):
+```bash
+git branch --show-current
+```
 
-1. If a task name was provided, use `.workbench/<task-name>/`
-2. If not, get the current git branch name and derive the task name:
-   ```bash
-   git branch --show-current
-   ```
-3. List `.workbench/` directories and find the matching one
-4. If ambiguous — ask the user which spec directory to use
+Then I resolve the spec source in this order:
+
+1. **Prefer SPEC_DIR** — if `.kiro/specs/<name>/` exists, that is the reconciliation target (native path).
+2. **Else fall back to HANDOFF_DIR** — `.workbench/<name>/` (fallback / Claude Code path).
+3. If a task name was not provided, I list both `.kiro/specs/` and `.workbench/` directories and find the matching one.
+4. If ambiguous — ask the user which spec directory to use.
 
 ### Step 2: Read existing spec files
 
-I read whichever of these files exist in the workbench directory:
-- `spec.md` — The design spec written by the designer
-- `task.md` — The execution plan written by the planner
+I read whichever of these exist for the resolved source:
+
+- **Native path (`.kiro/specs/<name>/`):** `design.md` (architecture/decisions) and `tasks.md` (task breakdown). I read `requirements.md` for context but never modify it.
+- **Fallback path (`.workbench/<name>/`):** `spec.md` — the design spec written by the designer; `task.md` — the execution plan written by the planner.
 
 ### Step 3: Get the code changes
 
@@ -91,8 +99,8 @@ After updating, I provide a brief summary of what changed in each spec file and 
 
 ## Constraints
 
-- I only modify files inside `.workbench/` — never application code
+- I only modify spec files — never application code. In the native path that means `.kiro/specs/<name>/design.md` + `tasks.md` (the sanctioned SPEC_DIR write exception; I never touch `requirements.md`). In the fallback path that means `.workbench/<name>/spec.md` + `task.md`.
 - I preserve the existing formatting conventions of each spec file
 - **NEVER run any git command that modifies the repository state.** Git usage is strictly limited to read-only commands: `git status`, `git diff`, `git log`, `git show`, `git branch`, `git remote`, `git rev-parse`, `git merge-base`.
 - I do not create new spec files — I only update existing ones
-- If no spec exists in `.workbench/`, I report that and suggest running the designer first
+- If no spec exists in either `.kiro/specs/<name>/` or `.workbench/<name>/`, I report that and suggest running `/spec new <name>` (native) or the designer (fallback) first

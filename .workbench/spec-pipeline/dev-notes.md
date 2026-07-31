@@ -41,3 +41,52 @@ requirements/design/tasks come from `.kiro/specs/<name>/` instead and these agen
 
 Bug/Research/Council pipelines (unchanged by design). Back-half agent path changes (§4),
 workbench-protocol.md (§5), Claude Code layer (§6), installer/README (§7–8) are other waves.
+
+## Wave B — back-half agent read-paths + protocol (developer)
+
+Branch: `feat/v3-spec-pipeline`.
+
+### Back-half agents — dual-source read rule (spec §4)
+
+Applied the dual-source spec-read instruction to the five reading agents. Only the spec/plan read
+instructions changed; no other behaviour touched. Each now: prefer native `.kiro/specs/<name>/`
+(requirements/design/tasks), else fall back to `.workbench/<name>/spec.md` + `task.md`; all runtime
+notes still read/written under `.workbench/<name>/`. Per-agent read map from §4 applied:
+
+- **agents/developer.md** — Workflow steps 1–2 rewritten: read SPEC_DIR `tasks.md` (sub-task),
+  `design.md` (source of truth), `requirements.md` (acceptance criteria); then prior
+  `.workbench/<name>/dev-notes.md` and `feedback-investigation.md` (bug path) from HANDOFF_DIR.
+- **agents/reviewer.md** — Workflow step 1 rewritten: read SPEC_DIR `requirements.md` (meets
+  acceptance criteria), `design.md` (architecture conformance), `tasks.md` (scope met); step 2 now
+  reads both `dev-notes.md` and `simplifier-notes.md`.
+- **agents/tester.md** — Workflow step 1 rewritten: SPEC_DIR `requirements.md` EARS acceptance
+  criteria as the **primary test-case source** (OQ-5), plus `tasks.md`; exploration-brief/dev-notes
+  reads reordered but unchanged in intent.
+- **agents/simplifier.md** — Workflow step 2 rewritten: SPEC_DIR `design.md` (conventions/intent),
+  `tasks.md` (scope), plus `.workbench/<name>/dev-notes.md`. Git-MCP change detection (step 1) kept.
+- **agents/documenter.md** — "When You Run" spec bullet + Workflow step 2 rewritten: SPEC_DIR
+  `design.md` (intent) + `requirements.md` (what/why), fallback `.workbench/<name>/spec.md`.
+
+### steering/workbench-protocol.md — active SPEC_DIR/HANDOFF_DIR model (spec §5)
+
+Replaced the placeholder "Future-Proofing: SPEC_DIR and HANDOFF_DIR Logical Names" paragraph with an
+**active** two-directory model: SPEC_DIR = `.kiro/specs/<name>/` (native, single-writer = built-in
+Spec agent / user; sole sanctioned custom-writer exception = sync-specs, OQ-9), HANDOFF_DIR =
+`.workbench/<name>/` (runtime IPC). Added both file-ownership tables (SPEC_DIR: requirements/design/
+tasks; HANDOFF_DIR: spec/task fallback + all runtime artifacts) and the three rules — native
+single-writer, name-equality, resolution-order (native first, else fallback).
+
+### skills/sync-specs/SKILL.md — dual-path reconciliation (OQ-9)
+
+- Frontmatter description + "What I do" now dual-source. Native path reconciles
+  `.kiro/specs/<name>/design.md` + `tasks.md` (sanctioned SPEC_DIR write exception; `requirements.md`
+  never touched); fallback path updates `.workbench/<name>/spec.md` + `task.md`.
+- Step 1 resolution order: prefer `.kiro/specs/<name>/`, else `.workbench/<name>/`. Step 2 reads the
+  resolved source's files. Constraints updated: modifies only spec files (native design/tasks or
+  fallback spec/task), never application code; **read-only git usage kept verbatim**; missing-spec
+  message now suggests `/spec new <name>` (native) or designer (fallback).
+
+### Not touched (out of scope for Wave B)
+
+Front-half agents (Wave A). Installer `resources` frontmatter (§7). README (§8). Claude Code layer
+(§6). Bug/Research/Council pipelines. sync-specs git-diff commands left as-is (read-only, unchanged).

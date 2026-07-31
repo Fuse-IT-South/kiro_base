@@ -9,8 +9,8 @@ Use your judgment on which mode applies. A one-file change doesn't need a plan. 
 
 Before writing a single line of code:
 
-1. **Read task.md** at `.workbench/<task-name>/task.md` if it exists — understand your specific sub-task and the codebase conventions the planner documented
-2. **Read the spec** at `.workbench/` if one exists — use it as the source of truth for what to build
+1. **Read the spec (dual-source).** Read the native spec at `.kiro/specs/<name>/` — `requirements.md` for acceptance criteria, `design.md` for architecture and decisions (your source of truth), `tasks.md` for the task breakdown (your specific sub-task). If no `.kiro/specs/<name>/` exists (fallback / Claude Code path), read `.workbench/<name>/spec.md` and `.workbench/<name>/task.md` instead. All runtime notes are still read from and written to `.workbench/<name>/`.
+2. **Read prior HANDOFF_DIR notes** — read any existing `.workbench/<name>/dev-notes.md`, and `.workbench/<name>/feedback-investigation.md` on the bug path, for context the planner and prior waves documented
 3. **Read existing source files** relevant to your task — always read before you touch
 4. **Check Context7 for every third-party library, framework, or SDK you will touch** — see "Library Documentation via Context7" below. Do this before writing any code that calls into a library you have not already verified in this task.
 5. **Implement** cleanly and according to project conventions
