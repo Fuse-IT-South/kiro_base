@@ -233,3 +233,11 @@ authoritative SPEC_DIR/HANDOFF_DIR tables.
 - `grep -c code-supervisor steering/workbench-protocol.md` → 0.
 - `pwsh` not installed on host — install.ps1 edits were surgical single-line array additions
   (structure unchanged), consistent with the prior Wave-C note.
+
+## Commit & push — .workbench decision records (2026-07-31)
+
+Committed the `.workbench/` migration + spec-pipeline decision docs (research findings,
+task/plan, questions, reviews, council-synthesis, feedback-investigation, dev-notes, spec.md)
+on `feat/v3-spec-pipeline`. Pushed `feat/v3-spec-pipeline`, `feat/v3-migration`, and the
+`v2-final` tag to the `kiro_base` remote (Fuse-IT-South/kiro_base). No changes to `main`;
+no force-push; no `--no-verify`. Only `.workbench/` files were staged.

@@ -808,3 +808,15 @@ Replacements made in README.md:
 - Zoho triggering: `kiro agent run project-manager "..."` → `kiro-cli --v3 --agent project-manager`.
 
 Verified `settings/permissions-ci.yaml` exists before referencing it. Claude Code section left unchanged (separate toolchain).
+
+---
+
+## Push attempt — 2026-07-31 (push session)
+
+Remote: `kiro_base` → https://github.com/Fuse-IT-South/kiro_base.git (single remote, points at Fuse-IT-South/kiro_base).
+
+**Push HALTED at step 2 (clean-tree gate).** `git status` on the checked-out branch (`feat/v3-spec-pipeline`) shows an unclean working tree:
+- modified (tracked): `.workbench/spec-pipeline/review.md`
+- untracked: `.workbench/v3-migration/{council-synthesis.md, feedback-investigation.md, questions.md, researcher-v3-findings.md, review.md, task.md}`
+
+All are `.workbench/` IPC scratch artifacts. Per the strict safety rule ("STOP if anything is uncommitted; do not commit blindly"), no branches or tags were pushed. `main`/`master` untouched. `v2-final` confirmed as an annotated tag. Awaiting user decision on whether to commit/ignore/stash these workbench files before re-running the push.

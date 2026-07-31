@@ -91,3 +91,29 @@ The new §"SPEC_DIR and HANDOFF_DIR — Two-Directory Model" (L65+) is correct a
 
 ## Summary
 The branch faithfully implements the spec's fixed decision — native `/spec` at the front, custom pipeline at the back — across the supervisor, the five back-half agents, both installers, the protocol doc, the sync-specs skill, the README, and the Claude Code divergence. All open questions in scope (OQ-3, OQ-5, OQ-7-write, OQ-9, OQ-10) are addressed. The single blocking issue is that the supervisor's read-authorisation (`resources`) was not migrated to `.kiro/specs/*` even though its prompt and OQ-7 now require reading there. Add the three specs globs to the supervisor in both installers and this is APPROVED.
+
+---
+
+## Re-verification — Review-Fix Wave (commit `2d5c992`)
+
+Independent re-check of the three fixes. Each item re-run against the working tree on `feat/v3-spec-pipeline`; evidence cited inline.
+
+**Check 1 — Supervisor read-resources + write-less: PASS**
+- `install.sh` (generate_agent "supervisor", ~L912–920): resources block carries `file://.kiro/specs/*/requirements.md`, `/design.md`, `/tasks.md` alongside the existing steering + `.workbench/**/*.md` entries. Tools arg = `read subagent`; mcp arg = `""`; permissions arg (position 7 per the documented `generate_agent` signature) = `""` → no permissions block emitted, no `write` tag → **write-less confirmed**.
+- `install.ps1` (New-AgentMarkdown -Name "supervisor", L812–817): `-Tools @("read","subagent")`, `-Resources` array includes all three specs globs + `.workbench/**`, and **no `-PermissionsBlock` argument** → write-less confirmed.
+
+**Check 2 — dart-developer dual-source + globs + no `.kiro/specs/**` write: PASS**
+- `agents/dart-developer.md` Workflow step 1 now states the dual-source rule ("Read the native spec at `.kiro/specs/<name>/` … If no `.kiro/specs/<name>/` exists (fallback / Claude Code path), read `.workbench/<name>/spec.md` and `.workbench/<name>/task.md`… runtime notes … in `.workbench/<name>/`"). Numbering intact (steps 1–8).
+- Both installers: dart-developer resources include all three specs globs (`install.sh` L1053; `install.ps1` L941). Permissions = `${_DEV_PERMS}` / `$DevPerms`, whose `fs_write allow` list is `src/** tests/** .workbench/** hooks/** agents/** steering/** skills/** settings/** *.md *.sh *.ps1 *.json *.yaml *.yml` — **no `.kiro/specs/**`**. Repo-wide `grep 'kiro/specs/\*\*'` returns zero hits in either installer (matches only in `.workbench/` docs, `settings/permissions.yaml`, and the unrelated `v3-migration` notes).
+
+**Check 3 — no `code-supervisor`, ownership tables consistent: PASS**
+- `grep -c code-supervisor steering/workbench-protocol.md` → `0`.
+- The old "## File Ownership" table is gone; the doc now carries two consistent tables (SPEC_DIR authored by the built-in Spec agent; HANDOFF_DIR authored by the respective back-half agents), a matching Directory-Structure ASCII, and `supervisor` (not `code-supervisor`) in the naming-convention prose. Tables agree with each other and with the README two-directory model.
+- Minor, non-blocking: the `exploration-brief.md` row still labels the writer `planner/explorer` (legacy `explorer` name) in both the ASCII and the table — internally consistent, so it does not affect this verdict, but worth tidying in a future pass.
+
+**Check 4 — `bash -n install.sh`: PASS** — exit 0 (SYNTAX_OK). `install.ps1` could not be AST-parsed (pwsh absent on host); edits are surgical single-line array/argument additions with unchanged structure, and the supervisor/dart-developer blocks read as well-formed.
+
+**Glob-count sanity:** `grep -c 'file://.kiro/specs/*/requirements.md'` = **7** in each installer = 5 back-half agents (developer, simplifier, reviewer, tester, documenter) + supervisor + dart-developer. Consistent across `install.sh` and `install.ps1`.
+
+### Final verdict: APPROVED
+All four checks PASS. The previously blocking supervisor read-authorisation gap is closed in both installers, dart-developer carries the dual-source instruction plus read-globs without gaining SPEC_DIR write access, and the protocol doc is free of `code-supervisor` with consistent ownership tables. One non-blocking cleanup noted (legacy `explorer` label in the HANDOFF_DIR table).
