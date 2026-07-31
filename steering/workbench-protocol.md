@@ -11,41 +11,24 @@ The `.workbench/` directory is the standard location for all inter-agent communi
 
 ```
 .workbench/
-├── <task-name>/                  # One folder per implementation task
-│   ├── exploration-brief.md      # Written by: explorer
-│   ├── task.md                   # Written by: planner
+├── <task-name>/                  # One folder per task (HANDOFF_DIR — runtime IPC)
+│   ├── spec.md                   # Written by: designer (fallback / Claude Code only)
+│   ├── task.md                   # Written by: planner (fallback / Claude Code only)
 │   ├── questions.md              # Written by: planner
-│   ├── answers.md                # Written by: code-supervisor (after user input)
+│   ├── exploration-brief.md      # Written by: planner/explorer
 │   ├── dev-notes.md              # Written by: developer (appended per wave)
-│   ├── design-spec.md            # Written by: spec-designer (if UI task)
 │   ├── simplifier-notes.md       # Written by: simplifier
 │   ├── test-notes.md             # Written by: tester
 │   ├── review.md                 # Written by: reviewer
 │   ├── feedback-investigation.md # Written by: debugger
-│   ├── librarian-research.md     # Written by: librarian
+│   ├── researcher-*.md           # Written by: researcher
 │   └── doc-notes.md              # Written by: documenter
-├── <project>-design.md           # Written by: spec-designer (root spec)
-├── <project>/                    # Written by: spec-designer (sub-specs)
-│   └── <subsystem>.md
 └── council-<decision-name>.md    # Written by: council-master
 ```
 
-## File Ownership
-
-| File | Writer | Readers |
-|------|--------|---------|
-| `exploration-brief.md` | explorer | planner, developer, reviewer, simplifier, tester, debugger |
-| `task.md` | planner | code-supervisor, developer, reviewer, tester |
-| `questions.md` | planner | code-supervisor (presents to user) |
-| `answers.md` | code-supervisor | planner, developer |
-| `dev-notes.md` | developer | reviewer, simplifier, debugger |
-| `design-spec.md` | spec-designer | developer, reviewer |
-| `simplifier-notes.md` | simplifier | reviewer |
-| `test-notes.md` | tester | reviewer, code-supervisor |
-| `review.md` | reviewer | code-supervisor, developer |
-| `feedback-investigation.md` | debugger | code-supervisor, developer |
-| `librarian-research.md` | librarian | developer, explorer |
-| `doc-notes.md` | documenter | code-supervisor |
+The authoritative file-ownership tables live in the **"SPEC_DIR and HANDOFF_DIR — Two-Directory
+Model"** section below. In the native v3 path the planning artifacts (`requirements.md`,
+`design.md`, `tasks.md`) live in SPEC_DIR (`.kiro/specs/<name>/`) instead of `.workbench/`.
 
 ## Task Naming Convention
 
@@ -55,14 +38,14 @@ Task names must be short kebab-case strings derived from the feature or bug bein
 - `payment-refactor` — not `refactor-the-payment-module`
 - `fix-null-pointer` — not `fix-the-null-pointer-bug-in-checkout`
 
-The `code-supervisor` sets the task name at the start of every session. All agents use the same name for the same task.
+The `supervisor` sets the task name at the start of every session. All agents use the same name for the same task.
 
 ## Rules
 
 - **Create the directory before writing.** Every agent must `mkdir -p .workbench/<task-name>/` before writing any file.
 - **Append, do not overwrite dev-notes.md.** The developer agent appends a new section for each wave rather than replacing the file.
 - **Never delete workbench files during a task.** Files serve as a record for other agents and for the user.
-- **Design specs live at the root, not in task folders.** Files written by `spec-designer` go directly under `.workbench/`, not inside a task subfolder.
+- **Planning artifacts live in SPEC_DIR (native) or the task folder (fallback).** In the native v3 path `requirements.md`/`design.md`/`tasks.md` live in `.kiro/specs/<name>/`; in the fallback / Claude Code path `spec.md` (designer) and `task.md` (planner) live in `.workbench/<name>/`. See the two-directory model below.
 - **Council decisions live at the root.** `council-master` writes to `.workbench/council-<decision-name>.md`.
 
 ## SPEC_DIR and HANDOFF_DIR — Two-Directory Model

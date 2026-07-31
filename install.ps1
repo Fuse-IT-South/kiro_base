@@ -813,7 +813,7 @@ if (New-AgentMarkdown -Name "supervisor" `
     -Description "Single entry point for all work. Handles discovery conversation, classifies requests, and orchestrates all other agents. The only agent you need to call directly." `
     -Model $ModelSonnet `
     -Tools @("read", "subagent") `
-    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -WelcomeMessage "What would you like to build or fix? Describe what you need and I will take it from here."
 ) { $AgentCount++ }
 
@@ -938,7 +938,7 @@ if ($EnableDart) {
         -Description "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code -- Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs." `
         -Model $ModelSonnet5 `
         -Tools $DartDevTools `
-        -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+        -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
         -PermissionsBlock $DevPerms `
         -WelcomeMessage "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it."
     ) { $AgentCount++ }

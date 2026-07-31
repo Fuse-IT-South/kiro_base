@@ -915,7 +915,7 @@ generate_agent "supervisor" \
   "${MODEL_SONNET}" \
   "read subagent" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.workbench/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.workbench/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "" \
   "What would you like to build or fix? Describe what you need and I will take it from here." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -1050,7 +1050,7 @@ generate_agent "dart-developer" \
   "${MODEL_SONNET5}" \
   "read write shell web @dart @context7${AWS_AGENT_TOOL} @builtin" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_DEV_PERMS}" \
   "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))

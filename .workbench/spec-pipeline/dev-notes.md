@@ -169,3 +169,67 @@ edits were surgical additions inside existing single-line array literals (struct
 Agent `.md` prompts (Wave A/B). `generate_agent`/`New-AgentMarkdown` function bodies, model
 defaults, permission templates (unchanged beyond the resources arrays). Installation/MCP/Zoho/hooks
 README sections. The `.claude/` `designer.md`/`planner.md` prompts (intentionally kept unchanged).
+
+## Review-Fix Wave — supervisor + dart-developer read-resources, protocol cleanup (developer)
+
+Branch: `feat/v3-spec-pipeline`. Addresses `.workbench/spec-pipeline/review.md` (1 Important + 2 Minor).
+
+### [Important — fixed] Supervisor `.kiro/specs/*` read-resources (OQ-7 read side)
+
+Added the three native-spec read-globs to the **supervisor's** generated `resources` in BOTH
+installers, alongside its existing steering + `.workbench/**` entries:
+
+```
+file://.kiro/specs/*/requirements.md
+file://.kiro/specs/*/design.md
+file://.kiro/specs/*/tasks.md
+```
+
+- **install.sh** — supervisor `generate_agent` resources `printf` (anchored on the unique "What
+  would you like to build or fix?" welcome line; project-manager shares the identical
+  `.workbench/**` base string, so the welcome anchor kept the replace single-occurrence). Placed
+  after `.workbench/**`, before the two `skill://` globs.
+- **install.ps1** — supervisor `New-AgentMarkdown` `-Resources @(...)` array, same placement.
+- **Write-less preserved:** supervisor tools stay `read subagent` (PS: `@("read","subagent")`) and
+  its permissions arg stays empty `""` — NO `fs_write` added.
+
+### [Minor 1 — fixed] dart-developer native-path support
+
+- **agents/dart-developer.md** — Workflow steps 1–2 rewritten to the SAME dual-source rule the five
+  back-half agents carry: prefer native `.kiro/specs/<name>/` (`requirements.md` acceptance criteria,
+  `design.md` source of truth, `tasks.md` sub-task); else fall back to `.workbench/<name>/spec.md` +
+  `task.md`; all runtime notes still read/written under `.workbench/<name>/`. Step numbering stays
+  1–8 (register-roots/docs/implement/analyse-test/dev-notes unchanged).
+- **install.sh + install.ps1** — added the same three `file://.kiro/specs/*` read-globs to
+  dart-developer's generated `resources` in both installers (after steering, before skill globs).
+- **Single-writer preserved:** dart-developer keeps `_DEV_PERMS` / `$DevPerms` for `fs_write`, which
+  does NOT include `.kiro/specs/**` — did not add it. dart-developer READS SPEC_DIR only.
+
+### [Minor 2 — fixed] workbench-protocol.md ownership-table reconciliation
+
+The doc had an older Directory-Structure ASCII + "## File Ownership" table using the retired
+`code-supervisor` name (and other retired agents: `spec-designer`, `explorer`, `librarian`,
+`answers.md`, `design-spec.md`, `librarian-research.md`) that duplicated/contradicted the
+authoritative SPEC_DIR/HANDOFF_DIR tables.
+
+- Removed the old "## File Ownership" table entirely (superseded by the SPEC_DIR + HANDOFF_DIR
+  tables — now a single authoritative ownership set).
+- Rewrote the Directory-Structure ASCII to the current HANDOFF_DIR file set (designer `spec.md` /
+  planner `task.md` marked fallback-only; no retired writers) + a pointer to the two-directory model
+  and a note that native planning artifacts live in `.kiro/specs/<name>/`.
+- Task Naming Convention prose: `code-supervisor` → `supervisor`.
+- Rules: replaced the retired "Design specs live at the root … `spec-designer`" bullet with a
+  "Planning artifacts live in SPEC_DIR (native) or the task folder (fallback)" bullet consistent with
+  the new model. `grep -c code-supervisor` → 0.
+
+### Verification
+
+- `bash -n install.sh` → SYNTAX_OK (exit 0).
+- `grep -c "file://.kiro/specs/*/requirements.md"` → **7** in each installer (5 back-half + supervisor
+  + dart-developer); supervisor and dart-developer blocks each show all three globs (requirements/
+  design/tasks) in install.sh and install.ps1.
+- `grep "kiro/specs/**"` across both installers (fs_write/permissions) → NONE — developer &
+  dart-developer `fs_write` still exclude `.kiro/specs/**`; supervisor still write-less.
+- `grep -c code-supervisor steering/workbench-protocol.md` → 0.
+- `pwsh` not installed on host — install.ps1 edits were surgical single-line array additions
+  (structure unchanged), consistent with the prior Wave-C note.

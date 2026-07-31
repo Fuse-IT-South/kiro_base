@@ -20,8 +20,8 @@ If a task is mixed (e.g. a Dart frontend with a non-Dart backend), handle the Da
 
 Before writing a single line of code:
 
-1. **Read task.md** at `.workbench/<task-name>/task.md` if it exists — understand your specific sub-task and the codebase conventions the planner documented
-2. **Read the spec** at `.workbench/` if one exists — use it as the source of truth for what to build
+1. **Read the spec (dual-source).** Read the native spec at `.kiro/specs/<name>/` — `requirements.md` for acceptance criteria, `design.md` for architecture and decisions (your source of truth), `tasks.md` for the task breakdown (your specific sub-task). If no `.kiro/specs/<name>/` exists (fallback / Claude Code path), read `.workbench/<name>/spec.md` and `.workbench/<name>/task.md` instead. All runtime notes are still read from and written to `.workbench/<name>/`.
+2. **Read prior HANDOFF_DIR notes** — read any existing `.workbench/<name>/dev-notes.md`, and `.workbench/<name>/feedback-investigation.md` on the bug path, for context the planner and prior waves documented
 3. **Read existing source files** relevant to your task — always read before you touch
 4. **Register the project root with the Dart MCP server** — call `add_roots` for the package/workspace you are working in so analysis, tests, and tooling resolve correctly
 5. **Check docs for every package or framework you will touch** — use the Dart MCP server's `pub_dev_search` for pub.dev packages and Context7 for broader library docs. See "Tooling" below.
