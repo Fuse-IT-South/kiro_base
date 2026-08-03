@@ -733,8 +733,8 @@ function New-AgentMarkdown {
         return $false
     }
 
-    # Build tools YAML list
-    $toolsYaml = ($Tools | ForEach-Object { "  - $_" }) -join "`n"
+    # Build tools YAML list (quote @-prefixed tags to avoid invalid YAML bare scalars)
+    $toolsYaml = ($Tools | ForEach-Object { if ($_ -like '@*') { "  - `"$_`"" } else { "  - $_" } }) -join "`n"
 
     # Model line
     $modelLine = if ($Model) { "model: $Model" } else { "model:" }
@@ -916,7 +916,7 @@ $ReviewerPerms = @"
 
 # effort: High — correctness/security/arch review
 if (New-AgentMarkdown -Name "reviewer" `
-    -Description "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md." `
+    -Description "Staff engineer who simplifies then reviews code for correctness, security, architecture, and performance. Produces review.md." `
     -Model $ModelOpus `
     -Tools @("read", "write", "shell") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `

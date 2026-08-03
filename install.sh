@@ -818,10 +818,14 @@ generate_agent() {
     return 1
   fi
 
-  # Build the tools YAML list
+  # Build the tools YAML list (quote @-prefixed tags to avoid invalid YAML bare scalars)
   local tools_yaml=""
   for tag in $tools_list; do
-    tools_yaml+="  - ${tag}"$'\n'
+    if [[ "$tag" == @* ]]; then
+      tools_yaml+="  - \"${tag}\""$'\n'
+    else
+      tools_yaml+="  - ${tag}"$'\n'
+    fi
   done
 
   # Model field: null becomes empty (omitted) in YAML — use default model
@@ -1048,7 +1052,7 @@ PERMS
 
 # effort: High — correctness/security/arch review
 generate_agent "reviewer" \
-  "Staff engineer who refines then reviews code. Pass 1: simplifies for clarity and consistency without changing behaviour. Pass 2: evaluates correctness, security, architecture, and performance. Produces review.md." \
+  "Staff engineer who simplifies then reviews code for correctness, security, architecture, and performance. Produces review.md." \
   "${MODEL_OPUS}" \
   "read write shell" \
   "" \
