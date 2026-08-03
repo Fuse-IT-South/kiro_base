@@ -794,7 +794,7 @@ done
 #           <mcp_servers_yaml_block> <resources_yaml_list> \
 #           <permissions_yaml_block> [welcome_message]
 #
-# tools_yaml_list      : space-separated tags, e.g. "read write shell web subagent @context7"
+# tools_yaml_list      : space-separated tags, e.g. "read write shell web subagent @mcp"
 # mcp_servers_yaml_block: pre-indented YAML lines for mcpServers (empty string = "  {}")
 # resources_yaml_list  : newline-separated "  - file://..." lines
 # permissions_yaml_block: pre-indented YAML for permissions.rules (empty string = no block)
@@ -882,20 +882,15 @@ generate_agent() {
 
 AGENT_COUNT=0
 
-# The @aws-mcp MCP tool is wired into implementer agents (developer, dart-developer)
-# only when AWS tooling is enabled. The aws-mcp SERVER entry is always present but
-# disabled by default; enabling AWS tooling is what surfaces the tool to the agents.
-AWS_AGENT_TOOL=""
-if [[ "$ENABLE_AWS" == true ]]; then
-  AWS_AGENT_TOOL=" @aws-mcp"
-fi
-
-# The @zoho MCP tool is wired into the project-manager agent only when Zoho
-# integration is enabled, since the zoho MCP server is only present then.
-ZOHO_AGENT_TOOL=""
-if [[ "$ENABLE_ZOHO" == true ]]; then
-  ZOHO_AGENT_TOOL=" @zoho"
-fi
+# NOTE: v3 resolves "@<server-name>" tags against the AGENT'S OWN inline
+# mcpServers block, which is always empty ({}) on every agent we generate.
+# All our MCP servers live in the global ~/.kiro/settings/mcp.json instead, so
+# specific server tags like @context7/@aws-mcp/@dart/@git/@zoho never resolve
+# and silently drop the agent from discovery. "@mcp" is the documented tag
+# meaning "all servers from the global mcp.json" and resolves regardless of
+# server name — it is used everywhere instead of naming individual servers.
+# "@builtin" is unaffected: it is a special v3 built-in-tools tag, not an MCP
+# server name, so it is kept as-is on every agent that had it.
 
 # ── Design pipeline ───────────────────────────────────────────────────────────
 
@@ -1013,7 +1008,7 @@ PERMS
 generate_agent "developer" \
   "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs." \
   "${MODEL_SONNET5}" \
-  "read write shell web subagent @context7${AWS_AGENT_TOOL} @builtin" \
+  "read write shell web subagent @mcp @builtin" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_DEV_PERMS}" \
@@ -1028,7 +1023,7 @@ if [[ "$ENABLE_DART" == true ]]; then
 generate_agent "dart-developer" \
   "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code — Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs." \
   "${MODEL_SONNET5}" \
-  "read write shell web @dart @context7${AWS_AGENT_TOOL} @builtin" \
+  "read write shell web @mcp @builtin" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_DEV_PERMS}" \
@@ -1087,7 +1082,7 @@ PERMS
 generate_agent "simplifier" \
   "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md." \
   "${MODEL_SONNET}" \
-  "read write shell @git @builtin" \
+  "read write shell @mcp @builtin" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_SIMPLIFIER_PERMS}" \
@@ -1177,7 +1172,7 @@ generate_agent "documenter" \
 generate_agent "project-manager" \
   "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks." \
   "${MODEL_HAIKU}" \
-  "read write web${ZOHO_AGENT_TOOL}" \
+  "read write web @mcp" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.workbench/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_READONLY_PERMS}" \

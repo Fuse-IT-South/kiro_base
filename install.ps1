@@ -872,9 +872,16 @@ $DevPerms = @"
         - "~/.kiro/settings/**"
 "@
 
-# Build developer tools list — append @aws-mcp tag when AWS is enabled
-$DevTools = @("read", "write", "shell", "web", "subagent", "@context7", "@builtin")
-if ($EnableAws) { $DevTools += "@aws-mcp" }
+# NOTE: v3 resolves "@<server-name>" tags against the AGENT'S OWN inline
+# mcpServers block, which is always empty ({}) on every agent we generate. All
+# our MCP servers live in the global ~/.kiro/settings/mcp.json instead, so
+# specific server tags like @context7/@aws-mcp/@dart/@git/@zoho never resolve
+# and silently drop the agent from discovery. "@mcp" is the documented tag
+# meaning "all servers from the global mcp.json" and resolves regardless of
+# server name — used everywhere below instead of naming individual servers.
+# "@builtin" is unaffected: it is a special v3 built-in-tools tag, not an MCP
+# server name, so it is kept as-is on every agent that had it.
+$DevTools = @("read", "write", "shell", "web", "subagent", "@mcp", "@builtin")
 # TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
 
 # effort: Medium — executes scoped coding tasks
@@ -889,8 +896,7 @@ if (New-AgentMarkdown -Name "developer" `
 
 # Dart/Flutter specialist -- only installed when Dart tooling is enabled
 if ($EnableDart) {
-    $DartDevTools = @("read", "write", "shell", "web", "@dart", "@context7", "@builtin")
-    if ($EnableAws) { $DartDevTools += "@aws-mcp" }
+    $DartDevTools = @("read", "write", "shell", "web", "@mcp", "@builtin")
     # TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
     # effort: Medium — Dart/Flutter execution
     if (New-AgentMarkdown -Name "dart-developer" `
@@ -949,7 +955,7 @@ $SimplifierPerms = @"
 if (New-AgentMarkdown -Name "simplifier" `
     -Description "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md." `
     -Model $ModelSonnet `
-    -Tools @("read", "write", "shell", "@git", "@builtin") `
+    -Tools @("read", "write", "shell", "@mcp", "@builtin") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $SimplifierPerms `
     -WelcomeMessage "Provide the task name. I will simplify the recently changed code without altering its behaviour."
@@ -1029,9 +1035,7 @@ if (New-AgentMarkdown -Name "documenter" `
     -WelcomeMessage "Provide the task name and developer report. I will document what was built."
 ) { $AgentCount++ }
 
-# project-manager tools: append @zoho when Zoho integration is enabled
-$PmTools = @("read", "write", "web")
-if ($EnableZoho) { $PmTools += "@zoho" }
+$PmTools = @("read", "write", "web", "@mcp")
 
 # effort: Low — reconciles commits↔Zoho
 if (New-AgentMarkdown -Name "project-manager" `
