@@ -978,16 +978,6 @@ generate_agent "planner" \
 
 # Developer permissions: allow shell for common dev commands; deny sensitive paths for all agents.
 _DEV_PERMS="$(cat <<'PERMS'
-    - capability: shell
-      effect: allow
-      match:
-        - "git *"
-        - "npm *"
-        - "npx *"
-        - "node *"
-        - "python *"
-        - "uvx *"
-        - "pytest *"
     - capability: fs_write
       effect: allow
       match:
@@ -1046,10 +1036,6 @@ fi
 # Reviewer: reads and writes (review.md output) but no shell execution on arbitrary commands.
 # Deny sensitive write paths.
 _REVIEWER_PERMS="$(cat <<'PERMS'
-    - capability: shell
-      effect: allow
-      match:
-        - "git *"
     - capability: fs_write
       effect: deny
       match:
@@ -1073,16 +1059,6 @@ generate_agent "reviewer" \
 
 # Simplifier uses git MCP for diffing; needs write for refactored files.
 _SIMPLIFIER_PERMS="$(cat <<'PERMS'
-    - capability: shell
-      effect: allow
-      match:
-        - "git *"
-        - "npm *"
-        - "npx *"
-        - "node *"
-        - "python *"
-        - "uvx *"
-        - "pytest *"
     - capability: fs_write
       effect: allow
       match:
@@ -1136,15 +1112,6 @@ generate_agent "tester" \
   "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "$(cat <<'PERMS'
-    - capability: shell
-      effect: allow
-      match:
-        - "npm *"
-        - "npx *"
-        - "node *"
-        - "python *"
-        - "pytest *"
-        - "git *"
     - capability: fs_write
       effect: allow
       match:

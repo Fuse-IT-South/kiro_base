@@ -846,16 +846,6 @@ if (New-AgentMarkdown -Name "planner" `
 
 # Developer permissions: allow shell for common dev commands; deny sensitive paths.
 $DevPerms = @"
-    - capability: shell
-      effect: allow
-      match:
-        - "git *"
-        - "npm *"
-        - "npx *"
-        - "node *"
-        - "python *"
-        - "uvx *"
-        - "pytest *"
     - capability: fs_write
       effect: allow
       match:
@@ -915,10 +905,6 @@ if ($EnableDart) {
 
 # Reviewer permissions: git read-only shell; deny sensitive write paths.
 $ReviewerPerms = @"
-    - capability: shell
-      effect: allow
-      match:
-        - "git *"
     - capability: fs_write
       effect: deny
       match:
@@ -940,16 +926,6 @@ if (New-AgentMarkdown -Name "reviewer" `
 
 # Simplifier permissions: needs write for refactored files; uses git MCP for diffs.
 $SimplifierPerms = @"
-    - capability: shell
-      effect: allow
-      match:
-        - "git *"
-        - "npm *"
-        - "npx *"
-        - "node *"
-        - "python *"
-        - "uvx *"
-        - "pytest *"
     - capability: fs_write
       effect: allow
       match:
@@ -992,15 +968,6 @@ $ReadonlyPerms = @"
 "@
 
 $TesterPerms = @"
-    - capability: shell
-      effect: allow
-      match:
-        - "npm *"
-        - "npx *"
-        - "node *"
-        - "python *"
-        - "pytest *"
-        - "git *"
     - capability: fs_write
       effect: allow
       match:
