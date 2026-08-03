@@ -7,6 +7,18 @@
         "FASTMCP_LOG_LEVEL": "ERROR"
       }
     },
+    "git": {
+      "command": "uvx",
+      "args": ["mcp-server-git"],
+      "env": {
+        "FASTMCP_LOG_LEVEL": "ERROR",
+        "GIT_CONFIG_GLOBAL": "/dev/null"
+      }
+    },
+    "github-grep": {
+      "type": "remote",
+      "url": "https://mcp.grep.app"
+    },
     "aws-docs": {
       "command": "uvx",
       "args": ["awslabs.aws-documentation-mcp-server@latest"],

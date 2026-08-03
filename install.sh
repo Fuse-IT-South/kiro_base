@@ -883,14 +883,95 @@ generate_agent() {
 AGENT_COUNT=0
 
 # NOTE: v3 resolves "@<server-name>" tags against the AGENT'S OWN inline
-# mcpServers block, which is always empty ({}) on every agent we generate.
-# All our MCP servers live in the global ~/.kiro/settings/mcp.json instead, so
-# specific server tags like @context7/@aws-mcp/@dart/@git/@zoho never resolve
-# and silently drop the agent from discovery. "@mcp" is the documented tag
-# meaning "all servers from the global mcp.json" and resolves regardless of
-# server name — it is used everywhere instead of naming individual servers.
+# mcpServers block. Each agent below is now self-contained (v3 option B):
+# it declares inline only the specific servers it actually needs, rather than
+# relying on the global ~/.kiro/settings/mcp.json. "@mcp" tags on tools still
+# mean "all servers from this agent's own inline mcpServers block" — so the
+# inline block below IS what @mcp resolves against for that agent.
 # "@builtin" is unaffected: it is a special v3 built-in-tools tag, not an MCP
 # server name, so it is kept as-is on every agent that had it.
+
+# Inline mcpServers blocks — one constant per server, reused across agents.
+_MCP_CONTEXT7="$(cat <<'MCPBLOCK'
+  context7:
+    command: uvx
+    args:
+      - "context7-mcp-server@latest"
+    env:
+      FASTMCP_LOG_LEVEL: "ERROR"
+MCPBLOCK
+)"
+
+_MCP_GIT="$(cat <<'MCPBLOCK'
+  git:
+    command: uvx
+    args:
+      - "mcp-server-git"
+    env:
+      FASTMCP_LOG_LEVEL: "ERROR"
+      GIT_CONFIG_GLOBAL: "/dev/null"
+    autoApprove:
+      - "git_status"
+      - "git_diff"
+      - "git_diff_staged"
+      - "git_diff_unstaged"
+      - "git_log"
+      - "git_show"
+MCPBLOCK
+)"
+
+_MCP_CONTEXT7_GIT="$(printf '%s\n%s' "${_MCP_CONTEXT7}" "${_MCP_GIT}")"
+
+# aws-mcp block — only built when ENABLE_AWS is true; appended to developer /
+# dart-developer's inline servers below.
+_MCP_AWS=""
+if [[ "$ENABLE_AWS" == true ]]; then
+  _MCP_AWS="$(cat <<'MCPBLOCK'
+  aws-mcp:
+    command: uvx
+    args:
+      - "mcp-proxy-for-aws@latest"
+      - "https://aws-mcp.us-east-1.api.aws/mcp"
+      - "--metadata"
+      - "INSTALL_SOURCE=aws-cli"
+    env:
+      AWS_PROFILE: "default"
+      AWS_REGION: "us-east-1"
+      FASTMCP_LOG_LEVEL: "ERROR"
+    timeout: 100000
+    transport: stdio
+    disabled: true
+MCPBLOCK
+)"
+fi
+
+# dart block — only built when ENABLE_DART is true; used by dart-developer.
+_MCP_DART=""
+if [[ "$ENABLE_DART" == true ]]; then
+  _MCP_DART="$(cat <<'MCPBLOCK'
+  dart:
+    command: dart
+    args:
+      - "mcp-server"
+      - "--force-roots-fallback"
+MCPBLOCK
+)"
+fi
+
+# zoho block — only built when ENABLE_ZOHO is true; uses the URL captured
+# earlier in the credential-prompt section. Used by project-manager.
+_MCP_ZOHO=""
+if [[ "$ENABLE_ZOHO" == true ]]; then
+  _MCP_ZOHO="$(printf '  zoho:\n    command: npx\n    args:\n      - "mcp-remote"\n      - "%s"\n      - "--transport"\n      - "http-only"\n' "$ZOHO_MCP_URL")"
+fi
+
+# developer / dart-developer: context7 + git, plus aws-mcp when enabled
+_MCP_DEVELOPER="${_MCP_CONTEXT7_GIT}"
+[[ -n "$_MCP_AWS" ]] && _MCP_DEVELOPER="$(printf '%s\n%s' "${_MCP_DEVELOPER}" "${_MCP_AWS}")"
+
+_MCP_DART_DEVELOPER="${_MCP_CONTEXT7_GIT}"
+[[ -n "$_MCP_DART" ]] && _MCP_DART_DEVELOPER="$(printf '%s\n%s' "${_MCP_DART_DEVELOPER}" "${_MCP_DART}")"
+[[ -n "$_MCP_AWS" ]] && _MCP_DART_DEVELOPER="$(printf '%s\n%s' "${_MCP_DART_DEVELOPER}" "${_MCP_AWS}")"
 
 # ── Design pipeline ───────────────────────────────────────────────────────────
 
@@ -1009,7 +1090,7 @@ generate_agent "developer" \
   "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs." \
   "${MODEL_SONNET5}" \
   "read write shell web subagent @mcp @builtin" \
-  "" \
+  "${_MCP_DEVELOPER}" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_DEV_PERMS}" \
   "Provide the task name and your specific sub-task. I will read the plan and implement it." \
@@ -1024,7 +1105,7 @@ generate_agent "dart-developer" \
   "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code — Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs." \
   "${MODEL_SONNET5}" \
   "read write shell web @mcp @builtin" \
-  "" \
+  "${_MCP_DART_DEVELOPER}" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_DEV_PERMS}" \
   "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it." \
@@ -1050,7 +1131,7 @@ generate_agent "reviewer" \
   "Staff engineer who simplifies then reviews code for correctness, security, architecture, and performance. Produces review.md." \
   "${MODEL_OPUS}" \
   "read write shell" \
-  "" \
+  "${_MCP_CONTEXT7_GIT}" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_REVIEWER_PERMS}" \
   "Provide the task name. I will refine and review the implemented code." \
@@ -1083,7 +1164,7 @@ generate_agent "simplifier" \
   "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md." \
   "${MODEL_SONNET}" \
   "read write shell @mcp @builtin" \
-  "" \
+  "${_MCP_CONTEXT7_GIT}" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_SIMPLIFIER_PERMS}" \
   "Provide the task name. I will simplify the recently changed code without altering its behaviour." \
@@ -1140,7 +1221,7 @@ generate_agent "debugger" \
   "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code." \
   "${MODEL_OPUS}" \
   "read shell" \
-  "" \
+  "${_MCP_CONTEXT7_GIT}" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_READONLY_PERMS}" \
   "Provide the task name and a description of the issue. I will investigate and confirm the root cause." \
@@ -1151,7 +1232,7 @@ generate_agent "researcher" \
   "Research specialist covering API documentation, web and technical research, and academic deep dives. Uses Context7 for official docs, web search for broader coverage, and the Feynman technique for complex concepts." \
   "${MODEL_SONNET}" \
   "read write web" \
-  "" \
+  "${_MCP_CONTEXT7}" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_READONLY_PERMS}" \
   "What do you need to research? Library docs, a technical concept, or a specific paper — I will find it and explain it clearly." \
@@ -1173,7 +1254,7 @@ generate_agent "project-manager" \
   "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks." \
   "${MODEL_HAIKU}" \
   "read write web @mcp" \
-  "" \
+  "${_MCP_ZOHO}" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.workbench/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_READONLY_PERMS}" \
   "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there." \

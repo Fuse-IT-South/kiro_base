@@ -9,6 +9,22 @@
       "disabled": false,
       "autoApprove": []
     },
+    "git": {
+      "command": "uvx",
+      "args": ["mcp-server-git"],
+      "env": {
+        "FASTMCP_LOG_LEVEL": "ERROR",
+        "GIT_CONFIG_GLOBAL": "/dev/null"
+      },
+      "disabled": false,
+      "autoApprove": ["git_status", "git_diff", "git_diff_staged", "git_diff_unstaged", "git_log", "git_show"]
+    },
+    "github-grep": {
+      "type": "remote",
+      "url": "https://mcp.grep.app",
+      "disabled": false,
+      "autoApprove": []
+    },
     "aws-docs": {
       "command": "uvx",
       "args": ["awslabs.aws-documentation-mcp-server@latest"],
