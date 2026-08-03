@@ -23,7 +23,8 @@
         "FASTMCP_LOG_LEVEL": "ERROR"
       },
       "timeout": 100000,
-      "transport": "stdio"
+      "transport": "stdio",
+      "disabled": true
     },
     "zoho": {
       "command": "npx",
