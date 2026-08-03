@@ -28,7 +28,7 @@
       },
       "timeout": 100000,
       "transport": "stdio",
-      "disabled": false,
+      "disabled": true,
       "autoApprove": []
     },
     "zoho": {

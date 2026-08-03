@@ -592,6 +592,22 @@ $mcpServers["context7"] = New-McpServer -Runner $NodeRunner -Package "@upstash/c
 # diffs). Only the read tools are auto-approved; write ops still prompt.
 # GIT_CONFIG_GLOBAL=/dev/null isolates it from the user's git config.
 $mcpServers["git"] = New-McpServer -Runner $PythonRunner -Package "mcp-server-git" -DockerImage "mcp/git" -AutoApprove @("git_status","git_diff","git_diff_staged","git_diff_unstaged","git_log","git_show") -ExtraEnv @{ GIT_CONFIG_GLOBAL = "/dev/null" }
+# AWS MCP proxy (mcp-proxy-for-aws) -- ALWAYS emitted, but disabled by default.
+# Uses the "default" AWS profile; enable it and/or override AWS_PROFILE per project
+# in .kiro/settings/mcp.json. No tools auto-approved: AWS calls can be destructive.
+$mcpServers["aws-mcp"] = [ordered]@{
+    command   = "uvx"
+    args      = @("mcp-proxy-for-aws@latest", "https://aws-mcp.us-east-1.api.aws/mcp", "--metadata", "INSTALL_SOURCE=aws-cli")
+    env       = [ordered]@{
+        AWS_PROFILE       = "default"
+        AWS_REGION        = "us-east-1"
+        FASTMCP_LOG_LEVEL = "ERROR"
+    }
+    timeout     = 100000
+    transport   = "stdio"
+    disabled    = $true
+    autoApprove = @()
+}
 # AWS Documentation MCP server is a Python package on PyPI (awslabs.*),
 # launched with uvx -- NOT an npm package.
 if ($EnableAws)   { $mcpServers["aws-docs"] = New-McpServer -Runner $PythonRunner -Package "awslabs.aws-documentation-mcp-server@latest" -DockerImage "mcp/aws-documentation" }
