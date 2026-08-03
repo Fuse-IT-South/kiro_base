@@ -484,21 +484,16 @@ if [[ "$ENABLE_AWS" == true ]]; then
   AWS_REGION="us-east-1"
 fi
 
-# Zoho Projects credentials — injected into the local zoho MCP server config only.
+# Zoho Projects MCP URL — injected into the local zoho MCP server config only.
 if [[ "$ENABLE_ZOHO" == true ]]; then
   log_blank
   log_prompt "Zoho Projects Integration"
-  echo "  The project-manager agent uses a locally-built Zoho Projects MCP server."
-  echo "  Provide the path to its built entrypoint and your OAuth credentials."
-  echo "  See the Zoho Projects Integration section of the README for how to obtain these."
-  read -rp "  Path to zoho-projects-mcp dist/index.js: " ZOHO_MCP_PATH
-  ZOHO_MCP_PATH="${ZOHO_MCP_PATH:-/path/to/zoho-projects-mcp/dist/index.js}"
-  read -rp "  ZOHO_CLIENT_ID: " ZOHO_CLIENT_ID
-  read -rsp "  ZOHO_CLIENT_SECRET: " ZOHO_CLIENT_SECRET; echo
-  read -rsp "  ZOHO_REFRESH_TOKEN: " ZOHO_REFRESH_TOKEN; echo
-  ZOHO_CLIENT_ID="${ZOHO_CLIENT_ID:-your-client-id}"
-  ZOHO_CLIENT_SECRET="${ZOHO_CLIENT_SECRET:-your-client-secret}"
-  ZOHO_REFRESH_TOKEN="${ZOHO_REFRESH_TOKEN:-your-refresh-token}"
+  echo "  The project-manager agent connects to the official remote Zoho MCP server."
+  echo "  Provide your full Zoho MCP URL (from your Zoho MCP setup)."
+  echo "  It is stored only in your local ~/.kiro/settings/mcp.json — never committed."
+  echo "  Leave blank to configure later (a placeholder is written instead)."
+  read -rp "  ZOHO_MCP_URL: " ZOHO_MCP_URL
+  ZOHO_MCP_URL="${ZOHO_MCP_URL:-https://YOUR-ORG.zohomcp.com/mcp/YOUR-KEY/message}"
 fi
 
 # ── Clean Existing Installation ────────────────────────────────────────────────
@@ -710,10 +705,11 @@ if [[ "$ENABLE_FIGMA" == true ]]; then
 fi
 
 if [[ "$ENABLE_ZOHO" == true ]]; then
-  # Zoho Projects MCP server — a locally-built Node server. Credentials are injected
-  # into the env block of the generated LOCAL config only; never the committed repo.
+  # Zoho Projects MCP server — the official remote server, reached via mcp-remote.
+  # The full URL contains an org-specific key, so it is injected into the generated
+  # LOCAL config only; never the committed repo.
   # No tools auto-approved: writing time logs / changing task status must prompt.
-  MCP_ENTRIES+=("$(printf '    "zoho": {\n      "command": "node",\n      "args": ["%s"],\n      "env": {\n        "ZOHO_CLIENT_ID": "%s",\n        "ZOHO_CLIENT_SECRET": "%s",\n        "ZOHO_REFRESH_TOKEN": "%s"\n      },\n      "disabled": false,\n      "autoApprove": []\n    }' "$ZOHO_MCP_PATH" "$ZOHO_CLIENT_ID" "$ZOHO_CLIENT_SECRET" "$ZOHO_REFRESH_TOKEN")")
+  MCP_ENTRIES+=("$(printf '    "zoho": {\n      "command": "npx",\n      "args": ["mcp-remote", "%s", "--transport", "http-only"],\n      "disabled": false,\n      "autoApprove": []\n    }' "$ZOHO_MCP_URL")")
 fi
 
 if [[ "$ENABLE_DART" == true ]]; then

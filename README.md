@@ -458,7 +458,7 @@ To point `aws-mcp` at a different AWS account, override `AWS_PROFILE` in the pro
 
 ## Zoho Projects Integration
 
-The `project-manager` agent logs git commits as time entries in Zoho Projects and keeps task statuses in sync. It requires a one-time OAuth 2.0 setup.
+The `project-manager` agent logs git commits as time entries in Zoho Projects and keeps task statuses in sync. It connects to the official remote Zoho MCP server — you provide your full Zoho MCP URL when you run the installer.
 
 ### How it works
 
@@ -471,56 +471,29 @@ After a developer pushes a feature branch, the supervisor offers to call `projec
 
 ### First-time setup
 
-**Step 1 — Create a self-client in the Zoho API Console**
+The integration uses the official **remote** Zoho MCP server, reached through
+`mcp-remote`. There is no local server to build and no OAuth self-client, token
+exchange, or environment variables to manage.
 
-1. Go to [https://api-console.zoho.com](https://api-console.zoho.com)
-2. Click **Add Client** → choose **Self Client**
-3. Note your **Client ID** and **Client Secret**
+When you run the installer and enable Zoho integration, you provide your full
+Zoho MCP URL (of the form `https://YOUR-ORG.zohomcp.com/mcp/YOUR-KEY/message`).
+The installer writes it into the `zoho` MCP server entry of your **local**
+`~/.kiro/settings/mcp.json` only — it is never committed to the repository. The
+committed configs (`settings/mcp.json` and `.mcp.json`) carry a placeholder URL.
 
-**Step 2 — Generate an authorisation code**
+The resulting entry looks like this:
 
-In the Self Client panel, request a code with these scopes:
-
-```
-ZohoProjects.portals.READ,ZohoProjects.projects.READ,ZohoProjects.tasks.ALL,ZohoProjects.timesheets.ALL
-```
-
-Set duration to **10 minutes** and generate the code.
-
-**Step 3 — Exchange the code for tokens**
-
-```bash
-curl -X POST https://accounts.zoho.com/oauth/v2/token \
-  -d "grant_type=authorization_code" \
-  -d "client_id=<YOUR_CLIENT_ID>" \
-  -d "client_secret=<YOUR_CLIENT_SECRET>" \
-  -d "redirect_uri=https://api-console.zoho.com/" \
-  -d "code=<YOUR_AUTH_CODE>"
+```json
+"zoho": {
+  "command": "npx",
+  "args": ["mcp-remote", "https://YOUR-ORG.zohomcp.com/mcp/YOUR-KEY/message", "--transport", "http-only"],
+  "disabled": false,
+  "autoApprove": []
+}
 ```
 
-The response contains an `access_token` (short-lived) and a `refresh_token` (persistent). Keep the refresh token safe — it does not expire unless revoked.
-
-**Step 4 — Set environment variables**
-
-> **Using the installer?** If you enabled Zoho integration when running `install.sh`, the installer already prompted for these values and injected them directly into the `zoho` MCP server env block in `~/.kiro/settings/mcp.json`. The shell-RC export step below is optional in that case — the credentials are already wired into the local config. You only need to set the shell variables if you want them available to other tools outside Kiro, or if you ran the installer before enabling Zoho and need to add them manually.
-
-macOS / Linux — add to `~/.zshrc` or `~/.bashrc`:
-
-```bash
-export ZOHO_CLIENT_ID="..."
-export ZOHO_CLIENT_SECRET="..."
-export ZOHO_REFRESH_TOKEN="..."
-```
-
-Windows — add as User Environment Variables (search **Edit the system environment variables** in the Start menu), or in PowerShell:
-
-```powershell
-[System.Environment]::SetEnvironmentVariable("ZOHO_CLIENT_ID",     "<value>", "User")
-[System.Environment]::SetEnvironmentVariable("ZOHO_CLIENT_SECRET",  "<value>", "User")
-[System.Environment]::SetEnvironmentVariable("ZOHO_REFRESH_TOKEN",  "<value>", "User")
-```
-
-Once set, the `project-manager` agent handles token refresh automatically — the access token is renewed silently on each run.
+To reconfigure later, re-run the installer and enter a new URL, or edit the
+`zoho` entry in `~/.kiro/settings/mcp.json` directly.
 
 ### Multi-organisation accounts
 

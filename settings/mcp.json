@@ -32,13 +32,8 @@
       "autoApprove": []
     },
     "zoho": {
-      "command": "node",
-      "args": ["/path/to/zoho-projects-mcp/dist/index.js"],
-      "env": {
-        "ZOHO_CLIENT_ID": "your-client-id",
-        "ZOHO_CLIENT_SECRET": "your-client-secret",
-        "ZOHO_REFRESH_TOKEN": "your-refresh-token"
-      },
+      "command": "npx",
+      "args": ["mcp-remote", "https://YOUR-ORG.zohomcp.com/mcp/YOUR-KEY/message", "--transport", "http-only"],
       "disabled": false,
       "autoApprove": []
     }
