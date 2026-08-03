@@ -878,20 +878,17 @@ $DevPerms = @"
 "@
 
 # NOTE: v3 resolves "@<server-name>" tags against the AGENT'S OWN inline
-# mcpServers block, which is always empty ({}) on every agent we generate. All
-# our MCP servers live in the global ~/.kiro/settings/mcp.json instead, so
-# specific server tags like @context7/@aws-mcp/@dart/@git/@zoho never resolve
-# and silently drop the agent from discovery. "@mcp" is the documented tag
-# meaning "all servers from the global mcp.json" and resolves regardless of
-# NOTE: v3 resolves "@<server-name>" tags against the AGENT'S OWN inline
-# mcpServers block. Each agent below is now self-contained (v3 option B): it
+# mcpServers block. Each agent below is self-contained (v3 option B): it
 # declares inline only the specific servers it actually needs, rather than
-# relying on the global ~/.kiro/settings/mcp.json. "@mcp" tags on tools still
-# mean "all servers from this agent's own inline mcpServers block" — so the
-# inline block below IS what @mcp resolves against for that agent.
+# relying on the global ~/.kiro/settings/mcp.json. "@mcp" (meaning "all
+# servers from the global mcp.json") has been removed from every agent's
+# tools list below — it is redundant and contradictory once an agent has an
+# explicit inline mcpServers block, which is the correct v3 scoping
+# mechanism. Agents get access only to the servers declared in their own
+# inline block; there is no longer a blanket "all servers" tag anywhere.
 # "@builtin" is unaffected: it is a special v3 built-in-tools tag, not an MCP
 # server name, so it is kept as-is on every agent that had it.
-$DevTools = @("read", "write", "shell", "web", "subagent", "@mcp", "@builtin")
+$DevTools = @("read", "write", "shell", "web", "subagent", "@builtin")
 # TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
 
 # Inline mcpServers blocks -- one constant per server, reused across agents.
@@ -992,7 +989,7 @@ if (New-AgentMarkdown -Name "developer" `
 
 # Dart/Flutter specialist -- only installed when Dart tooling is enabled
 if ($EnableDart) {
-    $DartDevTools = @("read", "write", "shell", "web", "@mcp", "@builtin")
+    $DartDevTools = @("read", "write", "shell", "web", "@builtin")
     # TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
     # effort: Medium — Dart/Flutter execution
     if (New-AgentMarkdown -Name "dart-developer" `
@@ -1053,7 +1050,7 @@ $SimplifierPerms = @"
 if (New-AgentMarkdown -Name "simplifier" `
     -Description "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md." `
     -Model $ModelSonnet `
-    -Tools @("read", "write", "shell", "@mcp", "@builtin") `
+    -Tools @("read", "write", "shell", "@builtin") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -McpServers $McpContext7Git `
     -PermissionsBlock $SimplifierPerms `
@@ -1136,7 +1133,7 @@ if (New-AgentMarkdown -Name "documenter" `
     -WelcomeMessage "Provide the task name and developer report. I will document what was built."
 ) { $AgentCount++ }
 
-$PmTools = @("read", "write", "web", "@mcp")
+$PmTools = @("read", "write", "web")
 
 # effort: Low — reconciles commits↔Zoho
 if (New-AgentMarkdown -Name "project-manager" `

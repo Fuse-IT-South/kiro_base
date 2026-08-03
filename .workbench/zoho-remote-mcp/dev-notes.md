@@ -346,3 +346,188 @@ Root cause and fix are sourced from this repo's own `.workbench/v3-agent-loading
   `mcpServers` blocks are empty on every agent, per-server scoping was never actually functional
   anyway — `@mcp` simply makes explicit what was already the de facto behavior once the tags
   started resolving (or, prior to this fix, never resolving at all).
+
+
+
+---
+
+## Developer Notes — Populate per-agent inline mcpServers blocks (v3 option B, self-contained agents)
+
+### Scope
+Replaced `mcpServers: {}` with agent-specific inline server definitions on the 8 agents that need MCP tooling (developer, dart-developer, simplifier, reviewer, debugger, researcher, project-manager — debugger added per live steering during the task). All other agents (supervisor, designer, planner, council-master, councillor-a/b/c, documenter, tester) intentionally kept at `mcpServers: {}` since they have no MCP-dependent tags.
+
+### Files Modified
+- `install.sh` — added 7 reusable inline-YAML constants (`_MCP_CONTEXT7`, `_MCP_GIT`, `_MCP_CONTEXT7_GIT`, `_MCP_AWS`, `_MCP_DART`, `_MCP_ZOHO`, plus composed `_MCP_DEVELOPER`/`_MCP_DART_DEVELOPER`) built once after `AGENT_COUNT=0`, conditioned on `ENABLE_AWS`/`ENABLE_DART`/`ENABLE_ZOHO`. Wired the corresponding `$mcp_block` (5th positional arg) into the `generate_agent` calls for developer, dart-developer, simplifier, reviewer, debugger, researcher, project-manager (previously always `""`).
+- `install.ps1` — added a `-McpServers` parameter to `New-AgentMarkdown` (new optional param, default `""`); the function now emits `mcpServers:\n$McpServers` when set, else the previous `mcpServers: {}`. Added the mirrored PowerShell heredoc-string constants (`$McpContext7`, `$McpGit`, `$McpContext7Git`, `$McpAws`, `$McpDart`, `$McpZoho`, `$McpDeveloper`, `$McpDartDeveloper`) and passed `-McpServers` on the same 7 call sites.
+- `settings/mcp.json` / `.mcp.json` — added always-on `git` (uvx mcp-server-git, read-tool autoApprove) and `github-grep` (remote, mcp.grep.app) entries to the repo templates, per the task's exact specification.
+
+### Per-agent inline map (implemented)
+| Agent | Inline servers |
+|---|---|
+| developer | context7 + git (+ aws-mcp if `ENABLE_AWS`) |
+| dart-developer | context7 + git + dart (+ aws-mcp if `ENABLE_AWS`) |
+| simplifier | context7 + git |
+| reviewer | context7 + git |
+| debugger | context7 + git — **added per live user steering mid-task** (see below) |
+| researcher | context7 |
+| project-manager | zoho (if `ENABLE_ZOHO`, else `{}`) |
+| supervisor, designer, planner, council-master, councillor-a/b/c, documenter, tester | `mcpServers: {}` (unchanged) |
+
+### Key Decisions
+1. **YAML boundary safety** — reused the existing, already-fixed `generate_agent` write path (`printf '%s\n' "${mcp_yaml}"` before `resources:`), so no new newline-join bug was introduced; verified by simulation before touching install.sh call sites.
+2. **Zoho server name** — the task explicitly said to name the inline block `zoho` (not `zoho-projects`, which is the name used in `~/.kiro/settings/mcp.json`). Followed the task instruction literally; read the real URL from the live `zoho-projects` entry in `~/.kiro/settings/mcp.json`.
+3. **aws-mcp/dart/zoho conditionally built once, reused** — avoided duplicating the conditional logic at each of the two call sites that need aws-mcp (developer, dart-developer) by composing `_MCP_DEVELOPER`/`_MCP_DART_DEVELOPER` (and PS equivalents) from the shared base blocks.
+4. **Live patch scope discipline** — only the `mcpServers: {}` line was replaced in each of the 7 live files; tools, permissions, resources, and prompt body were left untouched (confirmed via line-count checks on `permissions:`/`tools:`/`resources:`/`welcomeMessage:` and `---` delimiter counts before/after).
+5. **Debugger addition (live steering)** — user steered mid-task to also give debugger inline servers. Debugger has `read shell` tools (root-cause investigation, no writes) and, unlike the four other read/write agents, wasn't in the original per-agent map. Assigned `context7 + git` — matching the pattern used for simplifier/reviewer, since a debugger benefits from library-doc lookups and from `git_log`/`git_diff`/`git_show` to trace when a regression was introduced. Applied consistently to both installers and the live file.
+
+### Library Docs Consulted (Context7)
+None — pure YAML/shell/PowerShell configuration; no third-party library APIs were touched.
+
+### Build & Test Results
+```
+bash -n install.sh                          → PASS (SYNTAX OK)
+jq empty settings/mcp.json                   → PASS
+jq empty .mcp.json                           → PASS
+
+Simulated generate_agent mcpServers output (developer/AWS-off, dart-developer/dart+zoho-on, zoho):
+  → all 3 blocks parsed cleanly via `uvx --with pyyaml python3 yaml.safe_load`
+  → developer: ['context7', 'git']
+  → dart-developer: ['context7', 'git', 'dart']
+  → zoho: ['zoho']
+
+Live-file frontmatter YAML parse (extracted between the two --- delimiters):
+  developer.md        → mcpServers keys: ['context7', 'git']
+  reviewer.md          → mcpServers keys: ['context7', 'git']
+  project-manager.md   → mcpServers keys: ['zoho'] (URL confirmed = the real zoho-projects
+                          entry from ~/.kiro/settings/mcp.json)
+  dart-developer.md    → mcpServers keys: ['context7', 'git', 'dart']
+  debugger.md          → mcpServers keys: ['context7', 'git']
+  simplifier.md        → mcpServers keys: ['context7', 'git']
+  researcher.md        → mcpServers keys: ['context7']
+
+grep -l "mcpServers: {}" ~/.kiro/agents/*.md → exactly the 9 expected agents
+  (council-master, councillor-a/b/c, designer, documenter, planner, supervisor, tester)
+```
+
+### Final mcpServers block — developer.md
+```yaml
+mcpServers:
+  context7:
+    command: uvx
+    args:
+      - "context7-mcp-server@latest"
+    env:
+      FASTMCP_LOG_LEVEL: "ERROR"
+  git:
+    command: uvx
+    args:
+      - "mcp-server-git"
+    env:
+      FASTMCP_LOG_LEVEL: "ERROR"
+      GIT_CONFIG_GLOBAL: "/dev/null"
+    autoApprove:
+      - "git_status"
+      - "git_diff"
+      - "git_diff_staged"
+      - "git_diff_unstaged"
+      - "git_log"
+      - "git_show"
+```
+
+### Final mcpServers block — project-manager.md
+```yaml
+mcpServers:
+  zoho:
+    command: npx
+    args:
+      - "mcp-remote"
+      - "https://projects-901987180.zohomcp.com/mcp/e960e89b705c509e53436ed8df3cd2f7/message"
+      - "--transport"
+      - "http-only"
+```
+
+### Commit & Push
+```
+commit 1cb382a
+feat(agents): populate per-agent inline mcpServers blocks (self-contained v3 agents)
+4 files changed, 226 insertions(+), 15 deletions(-)
+  modified: .mcp.json, install.ps1, install.sh, settings/mcp.json
+
+Pushed: kiro_base feat/v3-spec-pipeline  e80f776..1cb382a  ✓
+```
+Live `~/.kiro/agents/*.md` files were patched directly (not committed — they are a local install artifact, matching the existing convention for that directory) so the user can test immediately without reinstalling.
+
+### Open Issues
+- `.workbench/v3-agent-loading/` is present as an untracked directory in the repo — left untouched/unstaged as it is out of scope for this task.
+- `pwsh` is not installed on this host, so `install.ps1` could not be AST-parsed; the `-McpServers` parameter and the 7 call-site edits follow the exact structural pattern of the pre-existing, already-validated `-PermissionsBlock`/`-Resources` parameters and heredoc-string constants.
+- If `ENABLE_AWS`/`ENABLE_DART`/`ENABLE_ZOHO` are all left at their defaults (`false`) on a fresh install, developer/dart-developer/project-manager will simply get the context7+git (and dart, for dart-developer) subset with no aws-mcp/zoho entries — this matches the task's "only when ENABLE_X=true" instruction.
+
+[STEERING steer-529fb844-283c-4d4f-97bb-db301918d27d: Added debugger to the per-agent inline-mcpServers scope (it was not in the original task's map). Assigned it `context7 + git` — same server set as simplifier/reviewer — since debugger's read+shell root-cause investigation work benefits from library-doc lookups and from git_log/git_diff/git_show to trace when a regression was introduced. Applied to install.sh, install.ps1, and the live ~/.kiro/agents/debugger.md file, and included in all verification steps (bash -n, YAML parse, mcpServers-keys check).]
+
+
+---
+
+## Developer Notes — Remove "@mcp" from agents with inline mcpServers blocks
+
+### Scope
+`@mcp` means "all servers from global mcp.json" — redundant and contradictory now that
+developer, dart-developer, simplifier, and project-manager have explicit inline `mcpServers`
+blocks. The inline block is the correct v3 scoping mechanism (per the prior "populate per-agent
+inline mcpServers blocks" work); an agent should only see the servers it explicitly declares.
+
+### Investigation — only 4 of the 7 listed agents actually had `@mcp`
+Before editing, grepped both installers and all 7 live agent files. Only **developer,
+dart-developer, simplifier, project-manager** currently carry `@mcp` in their tools list.
+**reviewer, researcher, debugger** already have no `@mcp` — in install.sh, install.ps1, AND the
+live files. Nothing to change for those three; confirmed via direct read of their tools blocks.
+
+### Files Modified
+- `install.sh` — removed `@mcp` token from the `generate_agent` tools-string argument for:
+  - `developer` (line ~1095): `"read write shell web subagent @mcp @builtin"` → `"read write shell web subagent @builtin"`
+  - `dart-developer` (line ~1110): `"read write shell web @mcp @builtin"` → `"read write shell web @builtin"`
+  - `simplifier` (line ~1169): `"read write shell @mcp @builtin"` → `"read write shell @builtin"`
+  - `project-manager` (line ~1259): `"read write web @mcp"` → `"read write web"`
+  - Also rewrote the stale explanatory comment block (originally written when `@mcp` was still
+    used as a per-agent-inline-block-scoped tag) to reflect that `@mcp` has been removed
+    entirely — it was redundant now that inline `mcpServers` blocks are the scoping mechanism.
+  - Updated the `tools_yaml_list` doc-comment example from `... subagent @mcp` to `... subagent @builtin`.
+- `install.ps1` — mirrored all four `-Tools` / variable array edits:
+  - `$DevTools`, `$DartDevTools`, `simplifier`'s inline `-Tools @(...)`, `$PmTools`.
+  - Also found and cleaned up a **pre-existing duplicated/stale comment block** immediately above
+    `$DevTools` (two overlapping "NOTE: v3 resolves..." paragraphs left over from an earlier
+    partial edit) — consolidated into one accurate paragraph matching install.sh's wording.
+- Live `~/.kiro/agents/*.md` files patched directly (immediate effect, no reinstall needed):
+  - `developer.md` — removed `  - "@mcp"` line from `tools:`
+  - `dart-developer.md` — removed `  - "@mcp"` line from `tools:`
+  - `simplifier.md` — removed `  - "@mcp"` line from `tools:`
+  - `project-manager.md` — removed `  - "@mcp"` line from `tools:`
+  - `reviewer.md`, `researcher.md`, `debugger.md` — verified already clean (0 occurrences), no edit needed.
+
+### Final tools lists (live files, confirmed via YAML parse)
+| Agent | tools |
+|---|---|
+| developer | `[read, write, shell, web, subagent, "@builtin"]` |
+| dart-developer | `[read, write, shell, web, "@builtin"]` |
+| simplifier | `[read, write, shell, "@builtin"]` |
+| project-manager | `[read, write, web]` |
+| reviewer | `[read, write, shell]` (unchanged) |
+| researcher | `[read, write, web]` (unchanged) |
+| debugger | `[read, shell]` (unchanged) |
+
+### Verification Results
+- `bash -n install.sh` → SYNTAX OK (exit 0).
+- `grep '"@mcp"' install.sh install.ps1` → 0 matches (only the explanatory prose comment
+  mentions `"@mcp"` as a discussion of the removed tag, not as a tools-array token).
+- `grep '"@mcp"' ~/.kiro/agents/{developer,dart-developer,simplifier,reviewer,researcher,debugger,project-manager}.md` → 0 matches across all 7 files.
+- YAML parse (frontmatter-only extraction via `uvx --with pyyaml python3 yaml.safe_load`) on
+  `developer.md` and `project-manager.md` → both parse cleanly:
+  - developer: `tools: ['read', 'write', 'shell', 'web', 'subagent', '@builtin']`
+  - project-manager: `tools: ['read', 'write', 'web']`
+- `@builtin` preserved untouched on every agent that had it (developer, dart-developer,
+  simplifier). `read`/`write`/`shell`/`web`/`subagent` all preserved untouched on every agent.
+
+### Library Docs Consulted (Context7)
+None — pure shell/PowerShell/YAML configuration edit, no third-party library APIs involved.
+
+### Open Issues
+None. Change is complete and verified in both installers and all 7 live agent files.
