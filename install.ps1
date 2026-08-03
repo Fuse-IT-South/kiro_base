@@ -392,6 +392,7 @@ $EnableAws    = Read-YesNo "Enable AWS tooling? (aws-documentation MCP server)" 
 $EnableAzure  = Read-YesNo "Enable Azure tooling? (azure-mcp)" "n"
 $EnableFigma  = Read-YesNo "Enable Figma integration? (figma-developer-mcp)" "n"
 $EnableDart   = Read-YesNo "Enable Dart/Flutter tooling? (dart MCP server + dart-developer agent)" "n"
+$EnableZoho   = Read-YesNo "Enable Zoho Projects integration? (zoho MCP for the project-manager agent)" "n"
 
 
 # -- API Keys ------------------------------------------------------------------
@@ -426,6 +427,19 @@ if ($EnableAws) {
         Write-Warn "AWS CLI not installed. Install with: winget install Amazon.AWSCLI"
         Write-Info "Once installed, configure SSO profiles with: aws configure sso"
     }
+}
+
+# Zoho Projects MCP URL -- injected into the local zoho MCP server config only.
+$ZohoMcpUrl = ""
+if ($EnableZoho) {
+    Write-Blank
+    Write-Host "? Zoho Projects Integration" -ForegroundColor Yellow
+    Write-Host "  The project-manager agent connects to the official remote Zoho MCP server."
+    Write-Host "  Provide your full Zoho MCP URL (from your Zoho MCP setup)."
+    Write-Host "  It is stored only in your local ~/.kiro/settings/mcp.json -- never committed."
+    Write-Host "  Leave blank to configure later (a placeholder is written instead)."
+    $ZohoMcpUrl = Read-Host "  ZOHO_MCP_URL"
+    if (-not $ZohoMcpUrl) { $ZohoMcpUrl = "https://YOUR-ORG.zohomcp.com/mcp/YOUR-KEY/message" }
 }
 
 # -- Clean Existing Installation ------------------------------------------------
@@ -587,6 +601,13 @@ if ($EnableDart)  {
     # Dart MCP server runs via the locally-installed `dart` SDK binary.
     # --force-roots-fallback lets it work with clients that don't push roots.
     $mcpServers["dart"] = New-CommandMcpServer -Command "dart" -CommandArgs @("mcp-server", "--force-roots-fallback") -AutoApprove @("add_roots","create_project","pub","analyze_files","read_package_uris","remove_roots","run_tests","resolve_workspace_symbol","list_devices","launch_app","connect_dart_tooling_daemon","list_running_apps","get_runtime_errors","hot_restart","stop_app","get_app_logs","pub_dev_search","hover")
+}
+if ($EnableZoho) {
+    # Zoho Projects MCP server -- the official remote server, reached via mcp-remote.
+    # The full URL contains an org-specific key, so it is injected into the generated
+    # LOCAL config only; never the committed repo.
+    # No tools auto-approved: writing time logs / changing task status must prompt.
+    $mcpServers["zoho"] = New-CommandMcpServer -Command "npx" -CommandArgs @("mcp-remote", $ZohoMcpUrl, "--transport", "http-only")
 }
 
 
@@ -858,13 +879,18 @@ if (New-AgentJson "researcher" @{
     resources      = @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md")
 }) { $AgentCount++ }
 
+# The @zoho MCP tool is wired into the project-manager agent only when Zoho
+# integration is enabled, since the zoho MCP server is only present then.
+$ProjectManagerTools = @("fs_read","fs_write","web_fetch","grep","glob")
+if ($EnableZoho) { $ProjectManagerTools += "@zoho" }
+
 if (New-AgentJson "project-manager" @{
     name           = "project-manager"
     description    = "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks."
     welcomeMessage = "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there."
     model          = "claude-sonnet-4.6"
-    tools          = @("fs_read","fs_write","web_fetch","grep","glob")
-    allowedTools   = @("fs_read","fs_write","web_fetch","grep","glob")
+    tools          = $ProjectManagerTools
+    allowedTools   = $ProjectManagerTools
     hooks          = @{}
     mcpServers     = @{}
     useLegacyMcpJson = $true
