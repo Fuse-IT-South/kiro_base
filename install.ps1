@@ -427,39 +427,19 @@ if ($EnableAws) {
         Write-Warn "AWS CLI not installed. Install with: winget install Amazon.AWSCLI"
         Write-Info "Once installed, configure SSO profiles with: aws configure sso"
     }
-
-    # AWS SSO profile for the default account -- baked into the aws-mcp server config.
-    # Users can override this per project in .kiro\settings\mcp.json with a
-    # project-specific account SSO profile.
-    Write-Blank
-    Write-Host "? AWS SSO Profile (default account)" -ForegroundColor Yellow
-    Write-Host "  Name of the AWS SSO profile the aws-mcp server uses by default (e.g. my-account-admin)."
-    Write-Host "  You can override this per project in .kiro\settings\mcp.json with a"
-    Write-Host "  project-specific account SSO profile. Leave blank to use 'default'."
-    $AwsSsoProfile = Read-Host "  AWS_PROFILE [default]"
-    if (-not $AwsSsoProfile) { $AwsSsoProfile = "default" }
-    $AwsRegion = "us-east-1"
 }
 
-# Zoho Projects credentials -- injected into the local zoho MCP server config only.
+# Zoho Projects MCP URL -- injected into the local zoho MCP server config only.
+$ZohoMcpUrl = ""
 if ($EnableZoho) {
     Write-Blank
     Write-Host "? Zoho Projects Integration" -ForegroundColor Yellow
-    Write-Host "  The project-manager agent uses a locally-built Zoho Projects MCP server."
-    Write-Host "  Provide the path to its built entrypoint and your OAuth credentials."
-    Write-Host "  See the Zoho Projects Integration section of the README for how to obtain these."
-    $ZohoMcpPath = Read-Host "  Path to zoho-projects-mcp dist\index.js"
-    if (-not $ZohoMcpPath) { $ZohoMcpPath = "/path/to/zoho-projects-mcp/dist/index.js" }
-    $ZohoClientId = Read-Host "  ZOHO_CLIENT_ID"
-    $ZohoClientSecretSecure = Read-Host "  ZOHO_CLIENT_SECRET" -AsSecureString
-    $ZohoRefreshTokenSecure = Read-Host "  ZOHO_REFRESH_TOKEN" -AsSecureString
-    $ZohoClientSecret = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto(
-        [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ZohoClientSecretSecure))
-    $ZohoRefreshToken = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto(
-        [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ZohoRefreshTokenSecure))
-    if (-not $ZohoClientId)     { $ZohoClientId = "your-client-id" }
-    if (-not $ZohoClientSecret) { $ZohoClientSecret = "your-client-secret" }
-    if (-not $ZohoRefreshToken) { $ZohoRefreshToken = "your-refresh-token" }
+    Write-Host "  The project-manager agent connects to the official remote Zoho MCP server."
+    Write-Host "  Provide your full Zoho MCP URL (from your Zoho MCP setup)."
+    Write-Host "  It is stored only in your local ~/.kiro/settings/mcp.json -- never committed."
+    Write-Host "  Leave blank to configure later (a placeholder is written instead)."
+    $ZohoMcpUrl = Read-Host "  ZOHO_MCP_URL"
+    if (-not $ZohoMcpUrl) { $ZohoMcpUrl = "https://YOUR-ORG.zohomcp.com/mcp/YOUR-KEY/message" }
 }
 
 # -- Clean Existing Installation ------------------------------------------------
@@ -612,44 +592,33 @@ $mcpServers["context7"] = New-McpServer -Runner $NodeRunner -Package "@upstash/c
 # diffs). Only the read tools are auto-approved; write ops still prompt.
 # GIT_CONFIG_GLOBAL=/dev/null isolates it from the user's git config.
 $mcpServers["git"] = New-McpServer -Runner $PythonRunner -Package "mcp-server-git" -DockerImage "mcp/git" -AutoApprove @("git_status","git_diff","git_diff_staged","git_diff_unstaged","git_log","git_show") -ExtraEnv @{ GIT_CONFIG_GLOBAL = "/dev/null" }
+# AWS MCP proxy (mcp-proxy-for-aws) -- ALWAYS emitted, but disabled by default.
+# Uses the "default" AWS profile; enable it and/or override AWS_PROFILE per project
+# in .kiro\settings\mcp.json. No tools auto-approved: AWS calls can be destructive.
+$mcpServers["aws-mcp"] = [ordered]@{
+    command     = "uvx"
+    args        = @("mcp-proxy-for-aws@latest", "https://aws-mcp.us-east-1.api.aws/mcp", "--metadata", "INSTALL_SOURCE=aws-cli")
+    env         = [ordered]@{
+        AWS_PROFILE       = "default"
+        AWS_REGION        = "us-east-1"
+        FASTMCP_LOG_LEVEL = "ERROR"
+    }
+    timeout     = 100000
+    transport   = "stdio"
+    disabled    = $true
+    autoApprove = @()
+}
 # AWS Documentation MCP server is a Python package on PyPI (awslabs.*),
 # launched with uvx -- NOT an npm package.
 if ($EnableAws)   { $mcpServers["aws-docs"] = New-McpServer -Runner $PythonRunner -Package "awslabs.aws-documentation-mcp-server@latest" -DockerImage "mcp/aws-documentation" }
-if ($EnableAws)   {
-    # AWS MCP proxy (mcp-proxy-for-aws) -- runs AWS operations through the user's SSO profile.
-    # AWS_PROFILE is the default-account SSO profile chosen during install; override per
-    # project in .kiro\settings\mcp.json. No tools auto-approved: AWS calls can be destructive.
-    $mcpServers["aws-mcp"] = [ordered]@{
-        command     = "uvx"
-        args        = @("mcp-proxy-for-aws@latest", "https://aws-mcp.us-east-1.api.aws/mcp", "--metadata", "INSTALL_SOURCE=aws-cli")
-        env         = [ordered]@{
-            AWS_PROFILE       = $AwsSsoProfile
-            AWS_REGION        = $AwsRegion
-            FASTMCP_LOG_LEVEL = "ERROR"
-        }
-        timeout     = 100000
-        transport   = "stdio"
-        disabled    = $false
-        autoApprove = @()
-    }
-}
 if ($EnableAzure) { $mcpServers["azure"]    = New-McpServer -Runner $NodeRunner   -Package "@azure/mcp@latest" -ExtraArgs @("server", "start") -DockerImage "mcr.microsoft.com/azure-sdk/azure-mcp" }
 if ($EnableFigma) { $mcpServers["figma"]    = New-McpServer -Runner $NodeRunner   -Package "figma-developer-mcp" -ExtraArgs @("--stdio") }
 if ($EnableZoho)  {
-    # Zoho Projects MCP server -- a locally-built Node server. Credentials are injected
-    # into the env block of the generated LOCAL config only; never the committed repo.
+    # Zoho Projects MCP server -- the official remote server, reached via mcp-remote.
+    # The full URL contains an org-specific key, so it is injected into the generated
+    # LOCAL config only; never the committed repo.
     # No tools auto-approved: writing time logs / changing task status must prompt.
-    $mcpServers["zoho"] = [ordered]@{
-        command     = "node"
-        args        = @($ZohoMcpPath)
-        env         = [ordered]@{
-            ZOHO_CLIENT_ID     = $ZohoClientId
-            ZOHO_CLIENT_SECRET = $ZohoClientSecret
-            ZOHO_REFRESH_TOKEN = $ZohoRefreshToken
-        }
-        disabled    = $false
-        autoApprove = @()
-    }
+    $mcpServers["zoho"] = New-CommandMcpServer -Command "npx" -CommandArgs @("mcp-remote", $ZohoMcpUrl, "--transport", "http-only")
 }
 if ($EnableDart)  {
     # Dart MCP server runs via the locally-installed `dart` SDK binary.

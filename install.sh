@@ -470,35 +470,18 @@ if [[ "$ENABLE_AWS" == true ]]; then
     log_warning "AWS CLI not installed. Install from https://aws.amazon.com/cli/"
     log_info "Once installed, configure SSO profiles with: aws configure sso"
   fi
-
-  # AWS SSO profile for the default account — baked into the aws-mcp server config.
-  # Users can override this per project in .kiro/settings/mcp.json with a
-  # project-specific account SSO profile.
-  log_blank
-  log_prompt "AWS SSO Profile (default account)"
-  echo "  Name of the AWS SSO profile the aws-mcp server uses by default (e.g. my-account-admin)."
-  echo "  You can override this per project in .kiro/settings/mcp.json with a"
-  echo "  project-specific account SSO profile. Leave blank to use 'default'."
-  read -rp "  AWS_PROFILE [default]: " AWS_SSO_PROFILE
-  AWS_SSO_PROFILE="${AWS_SSO_PROFILE:-default}"
-  AWS_REGION="us-east-1"
 fi
 
-# Zoho Projects credentials — injected into the local zoho MCP server config only.
+# Zoho Projects MCP URL — injected into the local zoho MCP server config only.
 if [[ "$ENABLE_ZOHO" == true ]]; then
   log_blank
   log_prompt "Zoho Projects Integration"
-  echo "  The project-manager agent uses a locally-built Zoho Projects MCP server."
-  echo "  Provide the path to its built entrypoint and your OAuth credentials."
-  echo "  See the Zoho Projects Integration section of the README for how to obtain these."
-  read -rp "  Path to zoho-projects-mcp dist/index.js: " ZOHO_MCP_PATH
-  ZOHO_MCP_PATH="${ZOHO_MCP_PATH:-/path/to/zoho-projects-mcp/dist/index.js}"
-  read -rp "  ZOHO_CLIENT_ID: " ZOHO_CLIENT_ID
-  read -rsp "  ZOHO_CLIENT_SECRET: " ZOHO_CLIENT_SECRET; echo
-  read -rsp "  ZOHO_REFRESH_TOKEN: " ZOHO_REFRESH_TOKEN; echo
-  ZOHO_CLIENT_ID="${ZOHO_CLIENT_ID:-your-client-id}"
-  ZOHO_CLIENT_SECRET="${ZOHO_CLIENT_SECRET:-your-client-secret}"
-  ZOHO_REFRESH_TOKEN="${ZOHO_REFRESH_TOKEN:-your-refresh-token}"
+  echo "  The project-manager agent connects to the official remote Zoho MCP server."
+  echo "  Provide your full Zoho MCP URL (from your Zoho MCP setup)."
+  echo "  It is stored only in your local ~/.kiro/settings/mcp.json — never committed."
+  echo "  Leave blank to configure later (a placeholder is written instead)."
+  read -rp "  ZOHO_MCP_URL: " ZOHO_MCP_URL
+  ZOHO_MCP_URL="${ZOHO_MCP_URL:-https://YOUR-ORG.zohomcp.com/mcp/YOUR-KEY/message}"
 fi
 
 # ── Clean Existing Installation ────────────────────────────────────────────────
@@ -695,14 +678,15 @@ MCP_ENTRIES+=("$(generate_server_entry "context7" "$NODE_RUNNER" "@upstash/conte
 # still prompt. GIT_CONFIG_GLOBAL=/dev/null isolates it from the user's git config.
 MCP_ENTRIES+=("$(generate_server_entry "git" "$PYTHON_RUNNER" "mcp-server-git" "" "mcp/git" "git_status,git_diff,git_diff_staged,git_diff_unstaged,git_log,git_show" "GIT_CONFIG_GLOBAL=/dev/null")")
 
+# AWS MCP proxy (mcp-proxy-for-aws) — ALWAYS emitted, but disabled by default.
+# Uses the "default" AWS profile; enable it and/or override AWS_PROFILE per project
+# in .kiro/settings/mcp.json. No tools auto-approved: AWS calls can be destructive.
+MCP_ENTRIES+=("$(printf '    \"aws-mcp\": {\n      \"command\": \"uvx\",\n      \"args\": [\"mcp-proxy-for-aws@latest\", \"https://aws-mcp.us-east-1.api.aws/mcp\", \"--metadata\", \"INSTALL_SOURCE=aws-cli\"],\n      \"env\": {\n        \"AWS_PROFILE\": \"default\",\n        \"AWS_REGION\": \"us-east-1\",\n        \"FASTMCP_LOG_LEVEL\": \"ERROR\"\n      },\n      \"timeout\": 100000,\n      \"transport\": \"stdio\",\n      \"disabled\": true,\n      \"autoApprove\": []\n    }')")
+
 if [[ "$ENABLE_AWS" == true ]]; then
   # AWS Documentation MCP server is a Python package on PyPI (awslabs.*),
   # launched with uvx — NOT an npm package. See https://pypi.org/project/awslabs.aws-documentation-mcp-server
   MCP_ENTRIES+=("$(generate_server_entry "aws-docs" "$PYTHON_RUNNER" "awslabs.aws-documentation-mcp-server@latest" "" "mcp/aws-documentation")")
-  # AWS MCP proxy (mcp-proxy-for-aws) — runs AWS operations through the user's SSO profile.
-  # AWS_PROFILE is the default-account SSO profile chosen during install; override per
-  # project in .kiro/settings/mcp.json. No tools auto-approved: AWS calls can be destructive.
-  MCP_ENTRIES+=("$(printf '    \"aws-mcp\": {\n      \"command\": \"uvx\",\n      \"args\": [\"mcp-proxy-for-aws@latest\", \"https://aws-mcp.us-east-1.api.aws/mcp\", \"--metadata\", \"INSTALL_SOURCE=aws-cli\"],\n      \"env\": {\n        \"AWS_PROFILE\": \"%s\",\n        \"AWS_REGION\": \"%s\",\n        \"FASTMCP_LOG_LEVEL\": \"ERROR\"\n      },\n      \"timeout\": 100000,\n      \"transport\": \"stdio\",\n      \"disabled\": false,\n      \"autoApprove\": []\n    }' "$AWS_SSO_PROFILE" "$AWS_REGION")")
 fi
 
 if [[ "$ENABLE_AZURE" == true ]]; then
@@ -714,10 +698,11 @@ if [[ "$ENABLE_FIGMA" == true ]]; then
 fi
 
 if [[ "$ENABLE_ZOHO" == true ]]; then
-  # Zoho Projects MCP server — a locally-built Node server. Credentials are injected
-  # into the env block of the generated LOCAL config only; never the committed repo.
+  # Zoho Projects MCP server — the official remote server, reached via mcp-remote.
+  # The full URL contains an org-specific key, so it is injected into the generated
+  # LOCAL config only; never the committed repo.
   # No tools auto-approved: writing time logs / changing task status must prompt.
-  MCP_ENTRIES+=("$(printf '    "zoho": {\n      "command": "node",\n      "args": ["%s"],\n      "env": {\n        "ZOHO_CLIENT_ID": "%s",\n        "ZOHO_CLIENT_SECRET": "%s",\n        "ZOHO_REFRESH_TOKEN": "%s"\n      },\n      "disabled": false,\n      "autoApprove": []\n    }' "$ZOHO_MCP_PATH" "$ZOHO_CLIENT_ID" "$ZOHO_CLIENT_SECRET" "$ZOHO_REFRESH_TOKEN")")
+  MCP_ENTRIES+=("$(printf '    "zoho": {\n      "command": "npx",\n      "args": ["mcp-remote", "%s", "--transport", "http-only"],\n      "disabled": false,\n      "autoApprove": []\n    }' "$ZOHO_MCP_URL")")
 fi
 
 if [[ "$ENABLE_DART" == true ]]; then
@@ -894,7 +879,8 @@ generate_agent() {
 AGENT_COUNT=0
 
 # The @aws-mcp MCP tool is wired into implementer agents (developer, dart-developer)
-# only when AWS tooling is enabled, since the aws-mcp MCP server is only present then.
+# only when AWS tooling is enabled. The aws-mcp SERVER entry is always present but
+# disabled by default; enabling AWS tooling is what surfaces the tool to the agents.
 AWS_AGENT_TOOL=""
 if [[ "$ENABLE_AWS" == true ]]; then
   AWS_AGENT_TOOL=" @aws-mcp"
