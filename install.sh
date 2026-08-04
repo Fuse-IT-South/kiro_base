@@ -794,7 +794,7 @@ done
 #           <mcp_servers_yaml_block> <resources_yaml_list> \
 #           <permissions_yaml_block> [welcome_message]
 #
-# tools_yaml_list      : space-separated tags, e.g. "read write shell web subagent @builtin"
+# tools_yaml_list      : space-separated tags, e.g. 'read write shell web subagent "@context7"'
 # mcp_servers_yaml_block: pre-indented YAML lines for mcpServers (empty string = "  {}")
 # resources_yaml_list  : newline-separated "  - file://..." lines
 # permissions_yaml_block: pre-indented YAML for permissions.rules (empty string = no block)
@@ -882,99 +882,27 @@ generate_agent() {
 
 AGENT_COUNT=0
 
-# NOTE: v3 resolves "@<server-name>" tags against the AGENT'S OWN inline
-# mcpServers block. Each agent below is self-contained (v3 option B): it
-# declares inline only the specific servers it actually needs, rather than
-# relying on the global ~/.kiro/settings/mcp.json. "@mcp" (meaning "all
-# servers from the global mcp.json") has been removed from every agent's
-# tools list below — it is redundant and contradictory once an agent has an
-# explicit inline mcpServers block, which is the correct v3 scoping
-# mechanism. Agents get access only to the servers declared in their own
-# inline block; there is no longer a blanket "all servers" tag anywhere.
-# "@builtin" is unaffected: it is a special v3 built-in-tools tag, not an MCP
-# server name, so it is kept as-is on every agent that had it.
+# NOTE: v3 resolves "@<server-name>" tags against the GLOBAL
+# ~/.kiro/settings/mcp.json — NOT against an agent's own inline mcpServers
+# block. Empirical testing against a live v3 install confirmed that agents
+# with a populated inline mcpServers block failed to load, while
+# project-manager (mcpServers: {} + a quoted "@<exact-server-name>" tag
+# referencing a server defined in the global mcp.json) loaded correctly.
+# The correct v3 pattern is therefore: mcpServers is ALWAYS emitted as {},
+# and any MCP server an agent needs is granted via a quoted "@<server-name>"
+# tag in its tools list, using the exact server name as it appears in
+# ~/.kiro/settings/mcp.json (context7, git, aws-mcp, aws-docs, zoho-projects,
+# dart, github-grep). "@builtin" and "@mcp" are not documented/working v3
+# tags and have been removed everywhere.
 
-# Inline mcpServers blocks — one constant per server, reused across agents.
-_MCP_CONTEXT7="$(cat <<'MCPBLOCK'
-  context7:
-    command: uvx
-    args:
-      - "context7-mcp-server@latest"
-    env:
-      FASTMCP_LOG_LEVEL: "ERROR"
-MCPBLOCK
-)"
+# AWS/Zoho tool tags — appended to the relevant agents' tools strings only
+# when the corresponding integration is enabled. Space-prefixed so they
+# concatenate cleanly onto the end of an existing tools string.
+AWS_AGENT_TOOL=""
+[[ "$ENABLE_AWS" == true ]] && AWS_AGENT_TOOL=' "@aws-mcp"'
 
-_MCP_GIT="$(cat <<'MCPBLOCK'
-  git:
-    command: uvx
-    args:
-      - "mcp-server-git"
-    env:
-      FASTMCP_LOG_LEVEL: "ERROR"
-      GIT_CONFIG_GLOBAL: "/dev/null"
-    autoApprove:
-      - "git_status"
-      - "git_diff"
-      - "git_diff_staged"
-      - "git_diff_unstaged"
-      - "git_log"
-      - "git_show"
-MCPBLOCK
-)"
-
-_MCP_CONTEXT7_GIT="$(printf '%s\n%s' "${_MCP_CONTEXT7}" "${_MCP_GIT}")"
-
-# aws-mcp block — only built when ENABLE_AWS is true; appended to developer /
-# dart-developer's inline servers below.
-_MCP_AWS=""
-if [[ "$ENABLE_AWS" == true ]]; then
-  _MCP_AWS="$(cat <<'MCPBLOCK'
-  aws-mcp:
-    command: uvx
-    args:
-      - "mcp-proxy-for-aws@latest"
-      - "https://aws-mcp.us-east-1.api.aws/mcp"
-      - "--metadata"
-      - "INSTALL_SOURCE=aws-cli"
-    env:
-      AWS_PROFILE: "default"
-      AWS_REGION: "us-east-1"
-      FASTMCP_LOG_LEVEL: "ERROR"
-    timeout: 100000
-    transport: stdio
-    disabled: true
-MCPBLOCK
-)"
-fi
-
-# dart block — only built when ENABLE_DART is true; used by dart-developer.
-_MCP_DART=""
-if [[ "$ENABLE_DART" == true ]]; then
-  _MCP_DART="$(cat <<'MCPBLOCK'
-  dart:
-    command: dart
-    args:
-      - "mcp-server"
-      - "--force-roots-fallback"
-MCPBLOCK
-)"
-fi
-
-# zoho block — only built when ENABLE_ZOHO is true; uses the URL captured
-# earlier in the credential-prompt section. Used by project-manager.
-_MCP_ZOHO=""
-if [[ "$ENABLE_ZOHO" == true ]]; then
-  _MCP_ZOHO="$(printf '  zoho:\n    command: npx\n    args:\n      - "mcp-remote"\n      - "%s"\n      - "--transport"\n      - "http-only"\n' "$ZOHO_MCP_URL")"
-fi
-
-# developer / dart-developer: context7 + git, plus aws-mcp when enabled
-_MCP_DEVELOPER="${_MCP_CONTEXT7_GIT}"
-[[ -n "$_MCP_AWS" ]] && _MCP_DEVELOPER="$(printf '%s\n%s' "${_MCP_DEVELOPER}" "${_MCP_AWS}")"
-
-_MCP_DART_DEVELOPER="${_MCP_CONTEXT7_GIT}"
-[[ -n "$_MCP_DART" ]] && _MCP_DART_DEVELOPER="$(printf '%s\n%s' "${_MCP_DART_DEVELOPER}" "${_MCP_DART}")"
-[[ -n "$_MCP_AWS" ]] && _MCP_DART_DEVELOPER="$(printf '%s\n%s' "${_MCP_DART_DEVELOPER}" "${_MCP_AWS}")"
+ZOHO_AGENT_TOOL=""
+[[ "$ENABLE_ZOHO" == true ]] && ZOHO_AGENT_TOOL=' "@zoho-projects"'
 
 # ── Design pipeline ───────────────────────────────────────────────────────────
 
@@ -1092,13 +1020,12 @@ PERMS
 generate_agent "developer" \
   "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs." \
   "${MODEL_SONNET5}" \
-  "read write shell web subagent @builtin" \
-  "${_MCP_DEVELOPER}" \
+  "read write shell web subagent \"@context7\" \"@git\" \"@github-grep\"${AWS_AGENT_TOOL}" \
+  "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_DEV_PERMS}" \
   "Provide the task name and your specific sub-task. I will read the plan and implement it." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
-# TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
 
 # Dart/Flutter specialist — only installed when Dart tooling is enabled, since
 # it depends on the dart MCP server (which needs the Dart SDK on PATH).
@@ -1107,13 +1034,12 @@ if [[ "$ENABLE_DART" == true ]]; then
 generate_agent "dart-developer" \
   "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code — Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs." \
   "${MODEL_SONNET5}" \
-  "read write shell web @builtin" \
-  "${_MCP_DART_DEVELOPER}" \
+  "read write shell web subagent \"@context7\" \"@git\" \"@dart\"${AWS_AGENT_TOOL}" \
+  "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_DEV_PERMS}" \
   "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
-# TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
 fi
 
 # Reviewer: reads and writes (review.md output) but no shell execution on arbitrary commands.
@@ -1133,8 +1059,8 @@ PERMS
 generate_agent "reviewer" \
   "Staff engineer who simplifies then reviews code for correctness, security, architecture, and performance. Produces review.md." \
   "${MODEL_OPUS}" \
-  "read write shell" \
-  "${_MCP_CONTEXT7_GIT}" \
+  "read write shell \"@context7\" \"@git\"" \
+  "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_REVIEWER_PERMS}" \
   "Provide the task name. I will refine and review the implemented code." \
@@ -1166,13 +1092,12 @@ PERMS
 generate_agent "simplifier" \
   "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md." \
   "${MODEL_SONNET}" \
-  "read write shell @builtin" \
-  "${_MCP_CONTEXT7_GIT}" \
+  "read write shell \"@context7\" \"@git\"" \
+  "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_SIMPLIFIER_PERMS}" \
   "Provide the task name. I will simplify the recently changed code without altering its behaviour." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
-# TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
 
 # Assessment-only agents (tester, debugger, researcher, documenter, project-manager)
 # get NO fs_write allow beyond the universal deny for sensitive paths.
@@ -1223,8 +1148,8 @@ PERMS
 generate_agent "debugger" \
   "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code." \
   "${MODEL_OPUS}" \
-  "read shell" \
-  "${_MCP_CONTEXT7_GIT}" \
+  "read shell \"@context7\" \"@git\"" \
+  "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_READONLY_PERMS}" \
   "Provide the task name and a description of the issue. I will investigate and confirm the root cause." \
@@ -1234,8 +1159,8 @@ generate_agent "debugger" \
 generate_agent "researcher" \
   "Research specialist covering API documentation, web and technical research, and academic deep dives. Uses Context7 for official docs, web search for broader coverage, and the Feynman technique for complex concepts." \
   "${MODEL_SONNET}" \
-  "read write web" \
-  "${_MCP_CONTEXT7}" \
+  "read write web \"@context7\" \"@github-grep\"" \
+  "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_READONLY_PERMS}" \
   "What do you need to research? Library docs, a technical concept, or a specific paper — I will find it and explain it clearly." \
@@ -1256,8 +1181,8 @@ generate_agent "documenter" \
 generate_agent "project-manager" \
   "Zoho Projects specialist. Reconciles git commits with Zoho task tracking and time logs. Called by supervisor after a feature branch push, or directly when time needs to be logged against tasks." \
   "${MODEL_HAIKU}" \
-  "read write web" \
-  "${_MCP_ZOHO}" \
+  "read write web${ZOHO_AGENT_TOOL}" \
+  "" \
   "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.workbench/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_READONLY_PERMS}" \
   "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there." \

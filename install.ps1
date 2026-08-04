@@ -877,104 +877,20 @@ $DevPerms = @"
         - "~/.kiro/settings/**"
 "@
 
-# NOTE: v3 resolves "@<server-name>" tags against the AGENT'S OWN inline
-# mcpServers block. Each agent below is self-contained (v3 option B): it
-# declares inline only the specific servers it actually needs, rather than
-# relying on the global ~/.kiro/settings/mcp.json. "@mcp" (meaning "all
-# servers from the global mcp.json") has been removed from every agent's
-# tools list below — it is redundant and contradictory once an agent has an
-# explicit inline mcpServers block, which is the correct v3 scoping
-# mechanism. Agents get access only to the servers declared in their own
-# inline block; there is no longer a blanket "all servers" tag anywhere.
-# "@builtin" is unaffected: it is a special v3 built-in-tools tag, not an MCP
-# server name, so it is kept as-is on every agent that had it.
-$DevTools = @("read", "write", "shell", "web", "subagent", "@builtin")
-# TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
-
-# Inline mcpServers blocks -- one constant per server, reused across agents.
-$McpContext7 = @"
-  context7:
-    command: uvx
-    args:
-      - "context7-mcp-server@latest"
-    env:
-      FASTMCP_LOG_LEVEL: "ERROR"
-"@
-
-$McpGit = @"
-  git:
-    command: uvx
-    args:
-      - "mcp-server-git"
-    env:
-      FASTMCP_LOG_LEVEL: "ERROR"
-      GIT_CONFIG_GLOBAL: "/dev/null"
-    autoApprove:
-      - "git_status"
-      - "git_diff"
-      - "git_diff_staged"
-      - "git_diff_unstaged"
-      - "git_log"
-      - "git_show"
-"@
-
-$McpContext7Git = "$McpContext7`n$McpGit"
-
-# aws-mcp block -- only built when $EnableAws is true.
-$McpAws = ""
-if ($EnableAws) {
-    $McpAws = @"
-  aws-mcp:
-    command: uvx
-    args:
-      - "mcp-proxy-for-aws@latest"
-      - "https://aws-mcp.us-east-1.api.aws/mcp"
-      - "--metadata"
-      - "INSTALL_SOURCE=aws-cli"
-    env:
-      AWS_PROFILE: "default"
-      AWS_REGION: "us-east-1"
-      FASTMCP_LOG_LEVEL: "ERROR"
-    timeout: 100000
-    transport: stdio
-    disabled: true
-"@
-}
-
-# dart block -- only built when $EnableDart is true.
-$McpDart = ""
-if ($EnableDart) {
-    $McpDart = @"
-  dart:
-    command: dart
-    args:
-      - "mcp-server"
-      - "--force-roots-fallback"
-"@
-}
-
-# zoho block -- only built when $EnableZoho is true; uses $ZohoMcpUrl captured
-# earlier in the credential-prompt section.
-$McpZoho = ""
-if ($EnableZoho) {
-    $McpZoho = @"
-  zoho:
-    command: npx
-    args:
-      - "mcp-remote"
-      - "$ZohoMcpUrl"
-      - "--transport"
-      - "http-only"
-"@
-}
-
-# developer / dart-developer: context7 + git, plus aws-mcp when enabled
-$McpDeveloper = $McpContext7Git
-if ($McpAws) { $McpDeveloper = "$McpDeveloper`n$McpAws" }
-
-$McpDartDeveloper = $McpContext7Git
-if ($McpDart) { $McpDartDeveloper = "$McpDartDeveloper`n$McpDart" }
-if ($McpAws)  { $McpDartDeveloper = "$McpDartDeveloper`n$McpAws" }
+# NOTE: v3 resolves "@<server-name>" tags against the GLOBAL
+# ~/.kiro/settings/mcp.json -- NOT against an agent's own inline mcpServers
+# block. Empirical testing against a live v3 install confirmed that agents
+# with a populated inline mcpServers block failed to load, while
+# project-manager (mcpServers: {} + a quoted "@<exact-server-name>" tag
+# referencing a server defined in the global mcp.json) loaded correctly.
+# The correct v3 pattern is therefore: mcpServers is ALWAYS emitted as {},
+# and any MCP server an agent needs is granted via a quoted "@<server-name>"
+# tag in its tools list, using the exact server name as it appears in
+# ~/.kiro/settings/mcp.json (context7, git, aws-mcp, aws-docs, zoho-projects,
+# dart, github-grep). "@builtin" and "@mcp" are not documented/working v3
+# tags and have been removed everywhere.
+$DevTools = @("read", "write", "shell", "web", "subagent", "@context7", "@git", "@github-grep")
+if ($EnableAws) { $DevTools += "@aws-mcp" }
 
 # effort: Medium — executes scoped coding tasks
 if (New-AgentMarkdown -Name "developer" `
@@ -982,22 +898,20 @@ if (New-AgentMarkdown -Name "developer" `
     -Model $ModelSonnet5 `
     -Tools $DevTools `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
-    -McpServers $McpDeveloper `
     -PermissionsBlock $DevPerms `
     -WelcomeMessage "Provide the task name and your specific sub-task. I will read the plan and implement it."
 ) { $AgentCount++ }
 
 # Dart/Flutter specialist -- only installed when Dart tooling is enabled
 if ($EnableDart) {
-    $DartDevTools = @("read", "write", "shell", "web", "@builtin")
-    # TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
+    $DartDevTools = @("read", "write", "shell", "web", "subagent", "@context7", "@git", "@dart")
+    if ($EnableAws) { $DartDevTools += "@aws-mcp" }
     # effort: Medium — Dart/Flutter execution
     if (New-AgentMarkdown -Name "dart-developer" `
         -Description "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code -- Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs." `
         -Model $ModelSonnet5 `
         -Tools $DartDevTools `
         -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
-        -McpServers $McpDartDeveloper `
         -PermissionsBlock $DevPerms `
         -WelcomeMessage "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it."
     ) { $AgentCount++ }
@@ -1018,9 +932,8 @@ $ReviewerPerms = @"
 if (New-AgentMarkdown -Name "reviewer" `
     -Description "Staff engineer who simplifies then reviews code for correctness, security, architecture, and performance. Produces review.md." `
     -Model $ModelOpus `
-    -Tools @("read", "write", "shell") `
+    -Tools @("read", "write", "shell", "@context7", "@git") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
-    -McpServers $McpContext7Git `
     -PermissionsBlock $ReviewerPerms `
     -WelcomeMessage "Provide the task name. I will refine and review the implemented code."
 ) { $AgentCount++ }
@@ -1050,13 +963,11 @@ $SimplifierPerms = @"
 if (New-AgentMarkdown -Name "simplifier" `
     -Description "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md." `
     -Model $ModelSonnet `
-    -Tools @("read", "write", "shell", "@builtin") `
+    -Tools @("read", "write", "shell", "@context7", "@git") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
-    -McpServers $McpContext7Git `
     -PermissionsBlock $SimplifierPerms `
     -WelcomeMessage "Provide the task name. I will simplify the recently changed code without altering its behaviour."
 ) { $AgentCount++ }
-# TODO(v3-GA): confirm @builtin tag for the 'code' tool (was code/fs_read/fs_write navigator)
 
 # Assessment-only agents: no fs_write allow beyond universal deny for sensitive paths.
 $ReadonlyPerms = @"
@@ -1105,9 +1016,8 @@ if (New-AgentMarkdown -Name "tester" `
 if (New-AgentMarkdown -Name "debugger" `
     -Description "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code." `
     -Model $ModelOpus `
-    -Tools @("read", "shell") `
+    -Tools @("read", "shell", "@context7", "@git") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
-    -McpServers $McpContext7Git `
     -PermissionsBlock $ReadonlyPerms `
     -WelcomeMessage "Provide the task name and a description of the issue. I will investigate and confirm the root cause."
 ) { $AgentCount++ }
@@ -1116,9 +1026,8 @@ if (New-AgentMarkdown -Name "debugger" `
 if (New-AgentMarkdown -Name "researcher" `
     -Description "Research specialist covering API documentation, web and technical research, and academic deep dives. Uses Context7 for official docs, web search for broader coverage, and the Feynman technique for complex concepts." `
     -Model $ModelSonnet `
-    -Tools @("read", "write", "web") `
+    -Tools @("read", "write", "web", "@context7", "@github-grep") `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
-    -McpServers $McpContext7 `
     -PermissionsBlock $ReadonlyPerms `
     -WelcomeMessage "What do you need to research? Library docs, a technical concept, or a specific paper -- I will find it and explain it clearly."
 ) { $AgentCount++ }
@@ -1134,6 +1043,7 @@ if (New-AgentMarkdown -Name "documenter" `
 ) { $AgentCount++ }
 
 $PmTools = @("read", "write", "web")
+if ($EnableZoho) { $PmTools += "@zoho-projects" }
 
 # effort: Low — reconciles commits↔Zoho
 if (New-AgentMarkdown -Name "project-manager" `
@@ -1141,7 +1051,6 @@ if (New-AgentMarkdown -Name "project-manager" `
     -Model $ModelHaiku `
     -Tools $PmTools `
     -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.workbench/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
-    -McpServers $McpZoho `
     -PermissionsBlock $ReadonlyPerms `
     -WelcomeMessage "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there."
 ) { $AgentCount++ }
