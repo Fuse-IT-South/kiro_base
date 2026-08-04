@@ -9,7 +9,7 @@
     },
     "git": {
       "command": "uvx",
-      "args": ["mcp-server-git"],
+      "args": ["--with", "mcp<2", "mcp-server-git"],
       "env": {
         "FASTMCP_LOG_LEVEL": "ERROR",
         "GIT_CONFIG_GLOBAL": "/dev/null"

@@ -606,14 +606,18 @@ generate_remote_entry() {
 }
 
 generate_server_entry() {
-  # Usage: generate_server_entry <name> <runner> <package> [extra_args] [docker_image] [auto_approve_csv] [extra_env_csv]
+  # Usage: generate_server_entry <name> <runner> <package> [extra_args] [docker_image] [auto_approve_csv] [extra_env_csv] [pre_args]
   # docker_image is only used when runner is docker or podman.
   # If docker_image is empty and runner is docker/podman, falls back to npx.
   # auto_approve_csv is a comma-separated list of tool names to auto-approve,
   # e.g. "resolve-library-id,get-library-docs". Defaults to empty.
   # extra_env_csv is a comma-separated list of KEY=VALUE pairs merged into the
   # server's env object, e.g. "GIT_CONFIG_GLOBAL=/dev/null". Defaults to empty.
-  local name="$1" runner="$2" package="$3" extra_args="${4:-}" docker_image="${5:-}" auto_approve_csv="${6:-}" extra_env_csv="${7:-}"
+  # pre_args is a pre-formatted JSON-array-fragment (leading comma-separated
+  # quoted strings, no surrounding brackets) inserted BEFORE the package name
+  # in npx/uvx args, e.g. '"--with", "mcp<2", ' — used for runner-level flags
+  # that must precede the package (npx/uvx don't support trailing flags for this).
+  local name="$1" runner="$2" package="$3" extra_args="${4:-}" docker_image="${5:-}" auto_approve_csv="${6:-}" extra_env_csv="${7:-}" pre_args="${8:-}"
   local args_json effective_runner="$runner" auto_approve_json env_json
 
   # Build a JSON array of auto-approved tool names if any were provided
@@ -641,12 +645,12 @@ generate_server_entry() {
 
   case "$effective_runner" in
     npx)
-      args_json="[\"--yes\", \"${package}\"${extra_args}]"
+      args_json="[\"--yes\", ${pre_args}\"${package}\"${extra_args}]"
       printf '    "%s": {\n      "command": "npx",\n      "args": %s,\n      "env": { %s },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
         "$name" "$args_json" "$env_json" "$auto_approve_json"
       ;;
     uvx)
-      args_json="[\"${package}\"${extra_args}]"
+      args_json="[${pre_args}\"${package}\"${extra_args}]"
       printf '    "%s": {\n      "command": "uvx",\n      "args": %s,\n      "env": { %s },\n      "disabled": false,\n      "autoApprove": %s\n    }' \
         "$name" "$args_json" "$env_json" "$auto_approve_json"
       ;;
@@ -676,7 +680,8 @@ MCP_ENTRIES+=("$(generate_server_entry "context7" "$NODE_RUNNER" "@upstash/conte
 # git: read-only repo inspection for the simplifier (and any agent that needs
 # diffs). Only the read tools are auto-approved; write ops (commit, reset, etc.)
 # still prompt. GIT_CONFIG_GLOBAL=/dev/null isolates it from the user's git config.
-MCP_ENTRIES+=("$(generate_server_entry "git" "$PYTHON_RUNNER" "mcp-server-git" "" "mcp/git" "git_status,git_diff,git_diff_staged,git_diff_unstaged,git_log,git_show" "GIT_CONFIG_GLOBAL=/dev/null")")
+# TODO: remove --with mcp<2 once mcp-server-git releases a version with mcp>=1,<2 constraint (issue #4580)
+MCP_ENTRIES+=("$(generate_server_entry "git" "$PYTHON_RUNNER" "mcp-server-git" "" "mcp/git" "git_status,git_diff,git_diff_staged,git_diff_unstaged,git_log,git_show" "GIT_CONFIG_GLOBAL=/dev/null" "\"--with\", \"mcp<2\", ")")
 
 # AWS MCP proxy (mcp-proxy-for-aws) — ALWAYS emitted, but disabled by default.
 # Uses the "default" AWS profile; enable it and/or override AWS_PROFILE per project

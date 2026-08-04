@@ -787,3 +787,136 @@ Frontmatter block on live file re-read post-edit and confirmed byte-identical to
 - The dropped `zoho-context.json` portal-persistence behavior should be reconsidered if the MCP
   server turns out to be stateless per-call (agent would then re-ask portal choice more often than
   before). Flag for follow-up if observed in practice.
+
+
+---
+
+## Developer Notes — Remove redundant steering glob from agent resources
+
+**Commit:** `8231b13` — `fix(agents): remove redundant steering glob from resources (v3 inclusion:always handles it)`
+**Branch:** `feat/v3-spec-pipeline` (pushed to `kiro_base`)
+
+### Reason
+`inclusion: always` steering docs are auto-pushed to every agent by v3's native engine. The
+`file://~/.kiro/steering/**/*.md` + `file://.kiro/steering/**/*.md` glob pair in agent `resources`
+was redundant AND incorrectly force-loaded `inclusion: fileMatch` docs (docker/python/react) into
+every agent regardless of file context. Only `agent-notes-compression.md` (`inclusion: manual`)
+still needs an explicit resources entry — kept on the 7 back-half agents.
+
+### Files Modified
+- `install.sh` — removed the two-line glob pair from all 16 `generate_agent` resources printf
+  strings (supervisor, designer, council-master, councillor-a/b/c, planner, developer,
+  dart-developer, reviewer, simplifier, tester, debugger, researcher, documenter,
+  project-manager). Used a Python script for install.ps1 and manual pattern removal for install.sh
+  to avoid malformed comma-joins. `councillor-a/b/c` resources collapsed to `$(printf '')` (empty —
+  they had nothing else in resources). All other agents kept their remaining resource lines
+  (`.workbench/**/*.md`, `.kiro/specs/*/{requirements,design,tasks}.md`, `agent-notes-compression.md`,
+  `skill://` globs) untouched.
+- `install.ps1` — mirrored via a Python regex pass over `-Resources @(...)` blocks (sed produced
+  broken `@("",...)` / `@("")` artifacts on the first attempt — reverted and redone in Python for
+  precision). `councillor-a/b/c` now emit `-Resources @()` (valid empty array).
+
+### Files Patched (live, immediate effect)
+All 16 `~/.kiro/agents/*.md` files patched directly via `str_replace` — removed the same two-line
+glob pair from each `resources:` block. No other frontmatter or body content touched.
+
+### Key Decisions
+1. **First install.ps1 attempt was wrong — caught before commit.** Chained `sed` substitutions left
+   `@("",...)` and `@("")` artifacts (leading empty-string array elements) because the regex
+   couldn't safely handle both "pair is first two of many" and "pair is the entire list" cases in
+   one pass. Reverted from `.bak`, redid with a Python script operating on `-Resources @\(([^)]*)\)`
+   matches, stripping the pair with correct comma handling on whichever side it borders. Verified
+   output line-by-line before proceeding — this is exactly the "step back and reconsider" pattern
+   rather than incremental sed patching.
+2. **councillor-a/b/c now have empty resources.** Their only resources were the two steering globs
+   — removing them leaves `resources: []` (live files) / `$(printf '')` → `resources:` with no items
+   (install.sh) / `@()` (install.ps1). This is intentional per the task: they get no explicit
+   resources now, matching the "steering docs are auto-pushed, nothing else needed" reasoning.
+
+### Library Docs Consulted (Context7)
+None — pure shell/PowerShell/YAML/Markdown configuration edit, no third-party library APIs.
+
+### Build & Test Results
+```
+bash -n install.sh                                    → SYNTAX OK
+grep -c "steering/**/*.md" install.sh install.ps1     → 0 / 0
+grep -c "agent-notes-compression" install.sh install.ps1 → 7 / 7
+grep -rl "steering/**/*.md" ~/.kiro/agents/*.md       → NONE FOUND (clean)
+grep -l "agent-notes-compression.md" ~/.kiro/agents/*.md → exactly 7 files (dart-developer,
+    debugger, developer, documenter, reviewer, simplifier, tester)
+YAML parse developer.md      → resources = [agent-notes-compression.md, 3× specs globs, 2× skill globs]; PARSED OK
+YAML parse project-manager.md → resources = [.workbench/**/*.md, 2× skill globs]; PARSED OK
+YAML parse councillor-a.md    → resources = []; PARSED OK
+git diff --stat                → install.sh 32 lines changed, install.ps1 32 lines changed (16 agents × 2 lines each)
+```
+
+### Totals
+- **32 resource lines removed from install.sh** (16 agents × 2 lines).
+- **32 resource lines removed from install.ps1** (16 agents × 2 lines).
+- **32 resource lines removed across the 16 live `~/.kiro/agents/*.md` files** (16 × 2 lines).
+- **Grand total: 96 lines removed** across all three targets (both installers + live files).
+- **Compression doc wiring confirmed correct**: `agent-notes-compression.md` remains present via
+  explicit `file://~/.kiro/steering/agent-notes-compression.md` resource entries on exactly the 7
+  back-half agents (developer, dart-developer, reviewer, simplifier, tester, debugger, documenter)
+  in both installers and all live files — untouched by this change, verified via YAML parse and grep.
+
+### Open Issues
+None. `pwsh` not installed on this host — install.ps1 could not be AST-parsed, but the Python-based
+edit was verified structurally correct via direct inspection of every `-Resources @(...)` line
+post-edit (16/16 clean, no malformed empty-string artifacts).
+
+
+---
+
+## Developer Notes — Pin mcp-server-git to mcp<2 (SDK v2 broke list_tools, issue #4580)
+
+### Context
+MCP Python SDK v2.0 released 2026-07-28 removed the decorator-based `@server.list_tools()` /
+`@server.call_tool()` API. `mcp-server-git`'s unconstrained `mcp>=1.0.0` dependency lets `uvx`
+resolve SDK v2, causing `AttributeError: 'Server' object has no attribute 'list_tools'` on startup.
+Two upstream PRs (#4577 cap `mcp<2`, #4606 migrate to v2 API) are open but unmerged. Workaround:
+`uvx --with mcp<2 mcp-server-git` forces SDK v1.x (resolves 1.29.0), confirmed working per
+`.workbench/research-git-mcp-server.md`.
+
+### Files Modified
+- `settings/mcp.json` — git server `args`: `["mcp-server-git"]` → `["--with", "mcp<2", "mcp-server-git"]`.
+- `.mcp.json` — same change.
+- `install.sh` — `generate_server_entry()` gained an 8th optional `pre_args` param: a pre-formatted
+  JSON-fragment (quoted, comma-terminated) inserted immediately before the package name in the
+  `npx`/`uvx` args arrays (existing `extra_args` only appends *after* the package, which doesn't fit
+  a runner-level flag like `--with mcp<2` that must precede the target package for `uvx`). The git
+  `generate_server_entry` call site now passes `"\"--with\", \"mcp<2\", "` as `pre_args`, plus a
+  `# TODO: remove --with mcp<2 …` comment above the call. Docker/podman branch untouched — `mcp<2`
+  is a `uvx`/pip resolution constraint, irrelevant to the pinned Docker image.
+- `install.ps1` — mirrored: `New-McpServer` gained a `-PreArgs` string-array param, prepended before
+  `$Package` in both the `npx` and `uvx` arg-array branches (after `--yes` for npx, at the very front
+  for uvx). The git `New-McpServer` call now passes `-PreArgs @("--with", "mcp<2")` plus the matching
+  TODO comment.
+
+### Key Decisions
+- Chose to extend the existing `generate_server_entry`/`New-McpServer` helpers with a `pre_args`/
+  `-PreArgs` parameter rather than hand-rolling a bespoke printf/hashtable for git (as the `aws-mcp`
+  entry does) — keeps git using the shared helper (auto-approve list, env merging, docker fallback
+  all continue to work unchanged) and makes the "insert args before the package" capability reusable
+  for any future server needing the same runner-level-flag positioning.
+- `pre_args` defaults to empty string / `@()` for all other call sites — zero behavioural change for
+  context7, aws-docs, azure, figma, zoho, dart entries.
+
+### Build & Test Results
+```
+jq empty settings/mcp.json .mcp.json   → OK
+bash -n install.sh                     → OK
+jq '.mcpServers.git.args' settings/mcp.json → ["--with","mcp<2","mcp-server-git"]
+jq '.mcpServers.git.args' .mcp.json         → ["--with","mcp<2","mcp-server-git"]
+```
+Simulated `generate_server_entry "git" "uvx" "mcp-server-git" ... "\"--with\", \"mcp<2\", "` in
+isolation (extracted function body + csv_to_json_array helper) → output wrapped in `{...}` and
+parsed via `python3 json.loads` → valid, `args` = `["--with", "mcp<2", "mcp-server-git"]`, all other
+fields (env, disabled, autoApprove) unchanged. `install.ps1` not machine-parsed (no `pwsh` on this
+host) — edit mirrors the validated bash structure exactly (same param name semantics, same
+prepend-before-package placement).
+
+### Open Issues
+- Track upstream issue #4580 / PRs #4577 / #4606. Once a patched `mcp-server-git` release lands on
+  PyPI with `mcp>=1,<2` (or a v2-migrated release), remove `pre_args`/`-PreArgs` from the git call
+  sites in both installers and drop `"--with", "mcp<2",` from `settings/mcp.json` / `.mcp.json`.

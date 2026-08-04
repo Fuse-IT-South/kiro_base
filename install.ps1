@@ -532,7 +532,9 @@ function New-McpServer {
     # If DockerImage is empty and Runner is docker/podman, falls back to npx.
     # AutoApprove is a list of tool names to auto-approve for this server.
     # ExtraEnv is a hashtable of additional environment variables to merge in.
-    param([string]$Runner, [string]$Package, [string[]]$ExtraArgs = @(), [string]$DockerImage = "", [string[]]$AutoApprove = @(), [hashtable]$ExtraEnv = @{})
+    # PreArgs are inserted BEFORE the package name in npx/uvx args (e.g. runner
+    # flags like "--with", "mcp<2" that must precede the package, unlike ExtraArgs).
+    param([string]$Runner, [string]$Package, [string[]]$ExtraArgs = @(), [string]$DockerImage = "", [string[]]$AutoApprove = @(), [hashtable]$ExtraEnv = @{}, [string[]]$PreArgs = @())
     $effectiveRunner = $Runner
     if ($Runner -in "docker","podman" -and $DockerImage -eq "") {
         Write-Warn "${Package}: no Docker image available, falling back to npx"
@@ -545,7 +547,7 @@ function New-McpServer {
         "npx" {
             return @{
                 command     = "npx"
-                args        = @("--yes", $Package) + $ExtraArgs
+                args        = @("--yes") + $PreArgs + @($Package) + $ExtraArgs
                 env         = $env
                 disabled    = $false
                 autoApprove = $AutoApprove
@@ -554,7 +556,7 @@ function New-McpServer {
         "uvx" {
             return @{
                 command     = "uvx"
-                args        = @($Package) + $ExtraArgs
+                args        = $PreArgs + @($Package) + $ExtraArgs
                 env         = $env
                 disabled    = $false
                 autoApprove = $AutoApprove
@@ -591,7 +593,8 @@ $mcpServers["context7"] = New-McpServer -Runner $NodeRunner -Package "@upstash/c
 # git: read-only repo inspection for the simplifier (and any agent that needs
 # diffs). Only the read tools are auto-approved; write ops still prompt.
 # GIT_CONFIG_GLOBAL=/dev/null isolates it from the user's git config.
-$mcpServers["git"] = New-McpServer -Runner $PythonRunner -Package "mcp-server-git" -DockerImage "mcp/git" -AutoApprove @("git_status","git_diff","git_diff_staged","git_diff_unstaged","git_log","git_show") -ExtraEnv @{ GIT_CONFIG_GLOBAL = "/dev/null" }
+# TODO: remove --with mcp<2 once mcp-server-git releases a version with mcp>=1,<2 constraint (issue #4580)
+$mcpServers["git"] = New-McpServer -Runner $PythonRunner -Package "mcp-server-git" -DockerImage "mcp/git" -AutoApprove @("git_status","git_diff","git_diff_staged","git_diff_unstaged","git_log","git_show") -ExtraEnv @{ GIT_CONFIG_GLOBAL = "/dev/null" } -PreArgs @("--with", "mcp<2")
 # AWS MCP proxy (mcp-proxy-for-aws) -- ALWAYS emitted, but disabled by default.
 # Uses the "default" AWS profile; enable it and/or override AWS_PROFILE per project
 # in .kiro\settings\mcp.json. No tools auto-approved: AWS calls can be destructive.
