@@ -897,7 +897,7 @@ if (New-AgentMarkdown -Name "developer" `
     -Description "Senior software engineer. Works solo on simple well-scoped tasks or executes bounded sub-tasks from a planner-produced plan. Reads existing code before writing, runs builds and tests, writes dev-notes.md. Always consults Context7 for current library documentation before using third-party APIs." `
     -Model $ModelSonnet5 `
     -Tools $DevTools `
-    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://~/.kiro/steering/agent-notes-compression.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $DevPerms `
     -WelcomeMessage "Provide the task name and your specific sub-task. I will read the plan and implement it."
 ) { $AgentCount++ }
@@ -911,7 +911,7 @@ if ($EnableDart) {
         -Description "Senior Dart and Flutter engineer. Use this agent for ANY task involving Dart code -- Flutter apps, Dart packages, pubspec/pub work, analyzer issues, or Dart/Flutter tests. Drives the Dart MCP server for analysis, testing, and app tooling, and consults Context7 for library docs." `
         -Model $ModelSonnet5 `
         -Tools $DartDevTools `
-        -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+        -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://~/.kiro/steering/agent-notes-compression.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
         -PermissionsBlock $DevPerms `
         -WelcomeMessage "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it."
     ) { $AgentCount++ }
@@ -933,7 +933,7 @@ if (New-AgentMarkdown -Name "reviewer" `
     -Description "Staff engineer who simplifies then reviews code for correctness, security, architecture, and performance. Produces review.md." `
     -Model $ModelOpus `
     -Tools @("read", "write", "shell", "@context7", "@git") `
-    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://~/.kiro/steering/agent-notes-compression.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $ReviewerPerms `
     -WelcomeMessage "Provide the task name. I will refine and review the implemented code."
 ) { $AgentCount++ }
@@ -964,7 +964,7 @@ if (New-AgentMarkdown -Name "simplifier" `
     -Description "Code Simplifier Agent that refines recently changed code for clarity, consistency, and maintainability while preserving functionality. Uses the git MCP server to find what changed, then simplifies only those files. Writes simplifier-notes.md." `
     -Model $ModelSonnet `
     -Tools @("read", "write", "shell", "@context7", "@git") `
-    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://~/.kiro/steering/agent-notes-compression.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $SimplifierPerms `
     -WelcomeMessage "Provide the task name. I will simplify the recently changed code without altering its behaviour."
 ) { $AgentCount++ }
@@ -1007,7 +1007,7 @@ if (New-AgentMarkdown -Name "tester" `
     -Description "QA engineer. Designs and writes tests for implemented code, analyses coverage gaps, and verifies behaviour. Follows existing testing framework and patterns. Produces test-notes.md." `
     -Model $ModelSonnet `
     -Tools @("read", "write", "shell") `
-    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://~/.kiro/steering/agent-notes-compression.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $TesterPerms `
     -WelcomeMessage "Provide the task name. I will write tests for the implemented code."
 ) { $AgentCount++ }
@@ -1017,7 +1017,7 @@ if (New-AgentMarkdown -Name "debugger" `
     -Description "Bug investigation specialist. Traces code, reproduces issues, and confirms root causes with certainty. Produces feedback-investigation.md with file paths and line numbers. Never modifies source code." `
     -Model $ModelOpus `
     -Tools @("read", "shell", "@context7", "@git") `
-    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://~/.kiro/steering/agent-notes-compression.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $ReadonlyPerms `
     -WelcomeMessage "Provide the task name and a description of the issue. I will investigate and confirm the root cause."
 ) { $AgentCount++ }
@@ -1037,7 +1037,7 @@ if (New-AgentMarkdown -Name "documenter" `
     -Description "Documentation specialist. Generates and maintains incremental project documentation after implementation work is completed. Reads implementation files and produces clear domain docs in docs/." `
     -Model $ModelHaiku `
     -Tools @("read", "write") `
-    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
+    -Resources @("file://~/.kiro/steering/**/*.md","file://.kiro/steering/**/*.md","file://~/.kiro/steering/agent-notes-compression.md","file://.kiro/specs/*/requirements.md","file://.kiro/specs/*/design.md","file://.kiro/specs/*/tasks.md","skill://~/.kiro/skills/*/SKILL.md","skill://.kiro/skills/*/SKILL.md") `
     -PermissionsBlock $ReadonlyPerms `
     -WelcomeMessage "Provide the task name and developer report. I will document what was built."
 ) { $AgentCount++ }

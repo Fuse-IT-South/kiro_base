@@ -531,3 +531,163 @@ None — pure shell/PowerShell/YAML configuration edit, no third-party library A
 
 ### Open Issues
 None. Change is complete and verified in both installers and all 7 live agent files.
+
+---
+
+## Developer Notes — Revert to @<server-name> tags, remove inline mcpServers blocks (correct v3 pattern)
+
+### Root Cause / What Was Reverted
+
+Empirical testing against a live v3 install showed the prior "inline mcpServers block per agent"
+pattern (populated `mcpServers:` + tags like `@builtin`, `@context7`, `@aws-mcp`, `@dart`, `@git`)
+does NOT work — those agents (developer, dart-developer, simplifier, reviewer, debugger,
+researcher) failed to appear in `/agent`. The ONE agent that worked, `project-manager`, used
+`mcpServers: {}` (empty) plus a quoted tag referencing the exact server name from the GLOBAL
+`~/.kiro/settings/mcp.json` (`"@zoho-projects"`). This confirms v3 resolves `@<server-name>` tags
+against the global mcp.json, not an agent's own inline block.
+
+**Removed from install.sh:**
+- `_MCP_CONTEXT7`, `_MCP_GIT`, `_MCP_CONTEXT7_GIT`, `_MCP_AWS`, `_MCP_DART`, `_MCP_ZOHO`,
+  `_MCP_DEVELOPER`, `_MCP_DART_DEVELOPER` — all inline mcpServers YAML-block variables, deleted
+  entirely.
+- Every `generate_agent` call's `mcp_block` argument reverted to `""` (renders as `mcpServers: {}`).
+- All `@builtin` and `@mcp` tags removed from every tools string.
+
+**Removed from install.ps1 (mirrored):**
+- `$McpContext7`, `$McpGit`, `$McpContext7Git`, `$McpAws`, `$McpDart`, `$McpZoho`, `$McpDeveloper`,
+  `$McpDartDeveloper` — all deleted.
+- Every `New-AgentMarkdown` call's `-McpServers` argument removed entirely (parameter defaults to
+  `""` when omitted → `mcpServers: {}`).
+- `@builtin` removed from `$DevTools` / `$DartDevTools`.
+
+**Restored/added:**
+- `AWS_AGENT_TOOL` (bash) / inline `if ($EnableAws) { ... += "@aws-mcp" }` (ps1): appends the quoted
+  `"@aws-mcp"` tag to developer and dart-developer tools strings only when `ENABLE_AWS=true`.
+- `ZOHO_AGENT_TOOL` (bash) / inline `if ($EnableZoho) { $PmTools += "@zoho-projects" }` (ps1):
+  appends the quoted `"@zoho-projects"` tag to project-manager's tools string only when
+  `ENABLE_ZOHO=true`. Uses the exact live server name `zoho-projects` (confirmed via
+  `jq -r '.mcpServers|keys[]' ~/.kiro/settings/mcp.json`), NOT the repo template's `zoho` (a known,
+  pre-existing, out-of-scope naming mismatch between the live config and `settings/mcp.json`).
+
+### Final Per-Agent Tools List Mapping
+
+| Agent | tools (final) | mcpServers |
+|---|---|---|
+| supervisor | `read subagent` | `{}` (unchanged) |
+| designer | `read write web subagent` | `{}` (unchanged) |
+| council-master | `read write subagent` | `{}` (unchanged) |
+| councillor-a/b/c | `read` | `{}` (unchanged) |
+| planner | `read write shell web` | `{}` (unchanged) |
+| developer | `read write shell web subagent "@context7" "@git" "@github-grep"` (+`"@aws-mcp"` if `ENABLE_AWS`) | `{}` |
+| dart-developer | `read write shell web subagent "@context7" "@git" "@dart"` (+`"@aws-mcp"` if `ENABLE_AWS`) | `{}` |
+| reviewer | `read write shell "@context7" "@git"` | `{}` |
+| simplifier | `read write shell "@context7" "@git"` | `{}` |
+| tester | `read write shell` | `{}` (unchanged) |
+| debugger | `read shell "@context7" "@git"` | `{}` |
+| researcher | `read write web "@context7" "@github-grep"` | `{}` |
+| documenter | `read write` | `{}` (unchanged) |
+| project-manager | `read write web` (+`"@zoho-projects"` if `ENABLE_ZOHO`) | `{}` |
+
+### Live Files Patched (`~/.kiro/agents/*.md`, immediate effect, no reinstall required)
+
+Edited ONLY the `tools:` and `mcpServers:` blocks in: `developer.md`, `dart-developer.md`,
+`simplifier.md`, `reviewer.md`, `debugger.md`, `researcher.md`. Left `permissions`, `resources`,
+`welcomeMessage`, `description`, `model`, and the prompt body untouched in all six.
+`project-manager.md` verified already correct (no edit needed). All other live agent files
+(`supervisor`, `designer`, `planner`, `council-master`, `councillor-a/b/c`, `documenter`, `tester`)
+verified already correct (`mcpServers: {}`, no `@` tags) — no edit needed.
+
+None of the live agents had `aws-mcp` in their previous inline mcpServers block (AWS was not
+enabled at the last local install), so `"@aws-mcp"` was correctly NOT added to the live
+`developer.md` / `dart-developer.md` tools lists — only the installer scripts gained the
+conditional wiring for future installs with `ENABLE_AWS=true`.
+
+### Verification Results
+
+- `bash -n install.sh` → SYNTAX_OK.
+- `pwsh` not installed on this host — install.ps1 could not be AST-parsed; verified via structural/
+  textual mirroring against the validated install.sh edits (identical variable names translated to
+  PowerShell conventions, identical conditional gating, identical tag lists).
+- Bash simulation of `generate_agent` (extracted function body, executed standalone) for
+  `developer` (AWS enabled) and `project-manager` (Zoho enabled) confirmed output:
+  `mcpServers: {}` and correctly quoted `"@context7" "@git" "@github-grep" "@aws-mcp"` /
+  `"@zoho-projects"` tags, one tag per YAML list line, no double-quoting artifacts from the
+  `generate_agent` tools_yaml quoting loop (pre-quoted tags pass through the loop's plain branch
+  unchanged since they already contain literal `"` characters).
+- YAML-parsed the frontmatter block (between the two `---` delimiters, extracted via `awk`) of live
+  `developer.md`, `simplifier.md`, `project-manager.md` using `uvx --with pyyaml python3` →
+  all three parsed cleanly with `tools`, `mcpServers` (or omitted `{}` shorthand rendering), and
+  `resources` keys present as expected.
+- `grep -rn '@builtin' ~/.kiro/agents/*.md` → NONE.
+- `grep -rn '"@mcp"' ~/.kiro/agents/*.md` → NONE.
+- `grep -n '@builtin' install.sh install.ps1` → only in explanatory prose comments (one docstring
+  example line in install.sh fixed to no longer show `@builtin` as a sample tag).
+- `grep -n '@aws-mcp' install.sh install.ps1` → only inside `AWS_AGENT_TOOL` (bash) and the
+  `$DevTools`/`$DartDevTools` conditional-append lines (ps1) — correct, these are the intended
+  tool-tag wiring locations, not the (untouched) `aws-mcp` SERVER ENTRY in mcp.json generation.
+- `grep -n '@zoho-projects' ~/.kiro/agents/project-manager.md` → present, confirmed.
+
+### Commit & Push
+
+```
+commit c2da953
+fix(agents): use @<server-name> tags in tools (correct v3 pattern), remove inline mcpServers blocks
+Branch: feat/v3-spec-pipeline
+2 files changed, 57 insertions(+), 223 deletions(-)
+  modified: install.sh, install.ps1
+
+Pushed: kiro_base feat/v3-spec-pipeline  3f01bcc..c2da953  ✓ (no force, no merge to main)
+```
+
+Live `~/.kiro/agents/*.md` files were patched directly (not committed — local install artifact
+outside the repo, per task instructions) so the pattern can be tested immediately without
+reinstalling.
+
+### Open Issues
+
+- Server-name mismatch between the live `~/.kiro/settings/mcp.json` (`zoho-projects`) and the
+  committed `settings/mcp.json` template (`zoho`) remains unresolved — out of scope for this task,
+  flagged for a future fix so a fresh install's generated tag matches the generated server name.
+- `install.ps1` changes are unverified by a PowerShell parser (no `pwsh` on this host) — recommend
+  running `pwsh -NoProfile -Command "$null=[System.Management.Automation.Language.Parser]::ParseFile('install.ps1',[ref]$null,[ref]$errors); $errors"` on a Windows/pwsh-available machine before the next Windows install.
+
+
+---
+
+## Developer Notes — Token-compression steering for back-half agents + caveman removal
+
+### Files Created
+- `steering/agent-notes-compression.md` — `inclusion: manual` steering doc instructing agents to write internal artifacts (dev-notes.md, review.md, simplifier-notes.md, test-notes.md, doc-notes.md, feedback-investigation.md) in compressed shorthand (short sentences, drop articles/filler, symbols for and/with/without, lists over prose, never compress code/paths/errors/hashes/test output, normal prose only for direct TUI responses).
+
+### Files Modified
+- `install.sh` — added `file://~/.kiro/steering/agent-notes-compression.md` to the `resources` list of exactly 7 `generate_agent` call sites: developer, dart-developer, reviewer, simplifier, tester, debugger, documenter. Placed after the two general steering globs, before the specs/skill globs. Confirmed NOT added to supervisor, designer, planner, council-master, councillor-a/b/c, researcher, project-manager.
+- `install.ps1` — mirrored identically in the corresponding 7 `New-AgentMarkdown` `-Resources` arrays.
+- `.claude/settings.json` — removed the `hooks.UserPromptSubmit` block that shelled out to the now-deleted `hooks/caveman.sh` (flagged as out of strict scope but left broken otherwise; reduced to `"hooks": {}`).
+
+### Files Deleted
+- `hooks/caveman.sh` — repo copy removed.
+- `hooks/caveman-spawn.json` — repo copy removed.
+- Live `~/.kiro/hooks/caveman.sh`, `~/.kiro/hooks/caveman-spawn.json`, and all its `.backup.*` timestamped copies removed.
+
+### Key Decisions
+1. Used the corrected `inclusion: manual` frontmatter form from the task (the initial `fileMatch` draft was self-identified in the task as wrong, since fileMatch triggers on files being *open*, not on files being *written* by an agent — manual inclusion + explicit per-agent `resources` entry is the correct mechanism to scope this steering doc to only the 7 back-half agents).
+2. No changes needed to the hooks-copy logic in either installer: both already iterate `hooks/*.sh` and `hooks/*.json` generically (no caveman-specific branch existed in current install.sh/install.ps1 — confirmed via grep before editing). Deleting the two files from `hooks/` is sufficient; the generic loops will simply stop picking them up on next install.
+3. Also cleaned live stale `caveman-spawn.json.backup.*` files in `~/.kiro/hooks/` left over from prior installs, to fully clear the caveman hook from the live environment as intended by the removal.
+4. Extended cleanup to `.claude/settings.json` beyond the literal task file list — it directly referenced the deleted `hooks/caveman.sh`; leaving it would produce a broken hook command on next Claude Code session. Flagged as a scope extension.
+
+### Library Docs Consulted (Context7)
+None — pure YAML/shell/PowerShell/JSON configuration; no third-party library APIs touched.
+
+### Build & Test Results
+```
+bash -n install.sh                              → SYNTAX OK
+grep -c agent-notes-compression install.sh       → 7
+grep -c agent-notes-compression install.ps1      → 7
+python3 -m json.tool .claude/settings.json       → VALID JSON
+grep -rn caveman . (excl .workbench)             → 0 matches
+7 live ~/.kiro/agents/*.md files                 → all contain the new resource line
+9 excluded agents                                → confirmed absent
+```
+
+### Open Issues
+None.
