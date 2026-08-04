@@ -691,3 +691,99 @@ grep -rn caveman . (excl .workbench)             → 0 matches
 
 ### Open Issues
 None.
+
+
+---
+
+## Developer Notes — Rewrite project-manager.md to use zoho-projects MCP server (remove OAuth/REST)
+
+### Scope
+Replaced the entire OAuth self-client + direct Zoho REST API approach in `agents/project-manager.md`
+with instructions to use the `@zoho-projects` MCP server tools (already wired into the agent's
+`tools:` list per the live frontmatter). Agent no longer needs to know about tokens, client
+secrets, refresh flows, or REST endpoints — the MCP server handles auth and session state.
+
+### Files Modified
+- `agents/project-manager.md` — full rewrite of the prompt body (frontmatter file has no
+  frontmatter of its own; it's the raw prompt body consumed by both installers). ~200 lines →
+  ~145 lines.
+- `~/.kiro/agents/project-manager.md` (live) — patched directly: frontmatter (name/description/
+  model/tools/resources/permissions/welcomeMessage) extracted verbatim via `awk` up to the second
+  `---` delimiter and left completely untouched; only the body after it was replaced.
+
+### What Was Removed
+- Phase 1 (Authentication) — OAuth token check, refresh-token branch, `ZOHO_ACCESS_TOKEN`/
+  `ZOHO_REFRESH_TOKEN` env var checks.
+- Direct `GET .../portals/`, `GET .../tasks/<id>/`, `PATCH .../tasks/<id>/`, `POST .../logs/` REST
+  calls — replaced with "use the zoho-projects MCP tool to ..." language.
+- "Setup Guide (First-Time Auth)" section — self-client creation, `api-console.zoho.com`, curl
+  token exchange against `accounts.zoho.com/oauth/v2/token`, env var exports.
+- "Token Refresh" section (POST to oauth/v2/token with client_id/secret/refresh_token).
+- "Multi-Portal Context File" section (`.workbench/<task>/zoho-context.json`) — MCP server owns
+  session state now, no need for the agent to persist portal choice to disk.
+- "API Base URL" section (`projectsapi.zoho.com/restapi/`, `Authorization: Zoho-oauthtoken` header).
+- Rules referencing secrets/env-var storage (`NEVER store secrets ... only reference env var names`)
+  — no longer applicable since the agent never touches tokens.
+
+### What Was Kept (adapted to MCP)
+- Core role description — unchanged in substance (reconcile git commits ↔ Zoho tasks/time logs).
+- Portal resolution (Phase 1, was Phase 2) — same single/multiple-portal branching logic, now via
+  "use the zoho-projects MCP tool to list portals" instead of a direct GET. Dropped the
+  `zoho-context.json` persistence step since MCP server manages that.
+- Task-list gathering from user (Phase 2, was Phase 3) — identical user-facing prompt text; task
+  fetch now via MCP tool instead of REST GET.
+- Commit analysis via git MCP server (Phase 3, was Phase 4) — untouched, verbatim.
+- Time estimate heuristics table + confirmation prompt (Phase 4, was Phase 5) — untouched, verbatim,
+  including the exact heuristics table and the "confirm / adjust / cancel" reply format.
+- Status update phase (Phase 5, was Phase 6) — same "In Progress" transition logic, same exclusion
+  for already-in-progress/review/completed states, now via MCP tool call instead of PATCH.
+  ⚠️ Note: MCP tool call ("use the zoho-projects MCP tool to update its status") — since we do not
+  know the 227 tool names, kept the description intent-based rather than naming a specific tool.
+- Time log writing (Phase 6, was Phase 7) — same required fields (date/hours/minutes/billing
+  status/notes), now via MCP tool instead of POST.
+- Report format (Phase 7, was Phase 8) — `pm-report.md` template completely unchanged.
+- Confirmation-before-write rule, task-verification rule, branch-name-in-notes rule, partial-success
+  reporting rule — all kept, reworded only where they referenced REST/token specifics (e.g. "If the
+  Zoho API returns a rate limit error (429)" → "If an MCP tool call fails or returns a rate-limit
+  error").
+
+### Key Decisions
+1. **Intent-based MCP tool references, not hardcoded names.** The zoho-projects MCP server exposes
+   227 tools; exact names weren't provided. Every REST call was replaced with a phrase like "use
+   the zoho-projects MCP tool to list portals" / "...to update its status" / "...to create a time
+   log" rather than guessing at tool names. Added one line near the top: "If you are ever unsure
+   what tools the zoho-projects MCP server exposes, list its available tools first rather than
+   guessing at names" — gives the agent an explicit discovery fallback.
+2. **Frontmatter left untouched on the live file.** Confirmed via `awk` extraction of the block
+   between the two `---` delimiters before making any edit; diffed by eye against the original —
+   identical (name/description/model/tools incl. `"@zoho-projects"`/resources/permissions/
+   welcomeMessage all preserved verbatim).
+3. **Repo file has no frontmatter of its own** — `agents/*.md` files are raw prompt bodies; the
+   installers (`install.sh`/`install.ps1`) prepend frontmatter when generating the live file. So
+   the repo file was replaced in full with the new prompt body; no frontmatter concerns there.
+4. **Dropped the zoho-context.json persistence step** rather than keeping it — the MCP server is
+   stated to handle "authentication and session state," which reasonably extends to portal-context
+   continuity. If this proves wrong in practice (MCP server doesn't remember portal choice across
+   calls within a session), a lightweight re-ask is cheap and no worse than before.
+
+### Library Docs Consulted (Context7)
+None — this is a prompt-text rewrite; no third-party library APIs were touched. The zoho-projects
+MCP server's specific tool schema was not queried (out of scope — task explicitly said tool names
+are unknown/227 tools, and instructed intent-based phrasing instead).
+
+### Verification
+```
+grep -in 'ZOHO_ACCESS_TOKEN|ZOHO_REFRESH_TOKEN|ZOHO_CLIENT_ID|oauth/v2/token|projectsapi.zoho.com|api-console.zoho.com' \
+  ~/.kiro/agents/project-manager.md            → no matches (exit 1)
+grep -in '...same pattern...' \
+  agents/project-manager.md (repo)             → no matches (exit 1)
+```
+Frontmatter block on live file re-read post-edit and confirmed byte-identical to pre-edit capture.
+
+### Open Issues
+- Exact zoho-projects MCP tool names are unknown to this agent design; if/when they're confirmed,
+  the intent-based phrases ("use the zoho-projects MCP tool to ...") could be tightened to name the
+  specific tool for clarity/determinism. Not blocking — intent-based phrasing is functional.
+- The dropped `zoho-context.json` portal-persistence behavior should be reconsidered if the MCP
+  server turns out to be stateless per-call (agent would then re-ask portal choice more often than
+  before). Flag for follow-up if observed in practice.
