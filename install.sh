@@ -912,7 +912,7 @@ generate_agent "supervisor" \
   "${MODEL_SONNET}" \
   "read subagent" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.workbench/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://.workbench/**/*.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "" \
   "What would you like to build or fix? Describe what you need and I will take it from here." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -923,7 +923,7 @@ generate_agent "designer" \
   "${MODEL_OPUS}" \
   "read write web subagent" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "" \
   "Describe what you want to build and I will produce a clear spec for it." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -936,7 +936,7 @@ generate_agent "council-master" \
   "${MODEL_OPUS5}" \
   "read write subagent" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "" \
   "Describe the architectural or technical decision you need evaluated. Include the specific question, relevant context, and any constraints." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -947,7 +947,7 @@ generate_agent "councillor-a" \
   "${MODEL_OPUS5}" \
   "read" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n')" \
+  "$(printf '')" \
   "" \
   "Provide the decision question and context. I will assess it from an architecture and security perspective." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -958,7 +958,7 @@ generate_agent "councillor-b" \
   "${MODEL_OPUS5}" \
   "read" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n')" \
+  "$(printf '')" \
   "" \
   "Provide the decision question and context. I will assess it from a pragmatism and delivery perspective." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -969,7 +969,7 @@ generate_agent "councillor-c" \
   "${MODEL_OPUS5}" \
   "read" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n')" \
+  "$(printf '')" \
   "" \
   "Provide the decision question and context. I will stress-test it for failure modes and hidden risks." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -982,7 +982,7 @@ generate_agent "planner" \
   "${MODEL_SONNET}" \
   "read write shell web" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "" \
   "Provide the task name and request. I will map the codebase and produce an execution plan." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -1022,7 +1022,7 @@ generate_agent "developer" \
   "${MODEL_SONNET5}" \
   "read write shell web subagent \"@context7\" \"@git\" \"@github-grep\"${AWS_AGENT_TOOL}" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://~/.kiro/steering/agent-notes-compression.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/agent-notes-compression.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_DEV_PERMS}" \
   "Provide the task name and your specific sub-task. I will read the plan and implement it." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -1036,7 +1036,7 @@ generate_agent "dart-developer" \
   "${MODEL_SONNET5}" \
   "read write shell web subagent \"@context7\" \"@git\" \"@dart\"${AWS_AGENT_TOOL}" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://~/.kiro/steering/agent-notes-compression.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/agent-notes-compression.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_DEV_PERMS}" \
   "Provide the Dart or Flutter task and the package/project. I will analyse, implement, and test it." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -1061,7 +1061,7 @@ generate_agent "reviewer" \
   "${MODEL_OPUS}" \
   "read write shell \"@context7\" \"@git\"" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://~/.kiro/steering/agent-notes-compression.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/agent-notes-compression.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_REVIEWER_PERMS}" \
   "Provide the task name. I will refine and review the implemented code." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -1094,7 +1094,7 @@ generate_agent "simplifier" \
   "${MODEL_SONNET}" \
   "read write shell \"@context7\" \"@git\"" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://~/.kiro/steering/agent-notes-compression.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/agent-notes-compression.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_SIMPLIFIER_PERMS}" \
   "Provide the task name. I will simplify the recently changed code without altering its behaviour." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -1118,7 +1118,7 @@ generate_agent "tester" \
   "${MODEL_SONNET}" \
   "read write shell" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://~/.kiro/steering/agent-notes-compression.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/agent-notes-compression.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "$(cat <<'PERMS'
     - capability: fs_write
       effect: allow
@@ -1150,7 +1150,7 @@ generate_agent "debugger" \
   "${MODEL_OPUS}" \
   "read shell \"@context7\" \"@git\"" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://~/.kiro/steering/agent-notes-compression.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/agent-notes-compression.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_READONLY_PERMS}" \
   "Provide the task name and a description of the issue. I will investigate and confirm the root cause." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -1161,7 +1161,7 @@ generate_agent "researcher" \
   "${MODEL_SONNET}" \
   "read write web \"@context7\" \"@github-grep\"" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_READONLY_PERMS}" \
   "What do you need to research? Library docs, a technical concept, or a specific paper — I will find it and explain it clearly." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -1172,7 +1172,7 @@ generate_agent "documenter" \
   "${MODEL_HAIKU}" \
   "read write" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://~/.kiro/steering/agent-notes-compression.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://~/.kiro/steering/agent-notes-compression.md\n  - file://.kiro/specs/*/requirements.md\n  - file://.kiro/specs/*/design.md\n  - file://.kiro/specs/*/tasks.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_READONLY_PERMS}" \
   "Provide the task name and developer report. I will document what was built." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
@@ -1183,7 +1183,7 @@ generate_agent "project-manager" \
   "${MODEL_HAIKU}" \
   "read write web${ZOHO_AGENT_TOOL}" \
   "" \
-  "$(printf '  - file://~/.kiro/steering/**/*.md\n  - file://.kiro/steering/**/*.md\n  - file://.workbench/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
+  "$(printf '  - file://.workbench/**/*.md\n  - skill://~/.kiro/skills/*/SKILL.md\n  - skill://.kiro/skills/*/SKILL.md\n')" \
   "${_READONLY_PERMS}" \
   "I can log your git commits as time entries in Zoho Projects and keep task statuses up to date. Give me a branch name or commit range and I will take it from there." \
   && AGENT_COUNT=$((AGENT_COUNT + 1))
